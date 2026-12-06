@@ -1789,5 +1789,13 @@
   "Add {name} ({amount} {per})": "Adicionar {name} ({amount} {per})",
   "Added {name} to your subscriptions and logged today's {amount} under Software and subscriptions.": "{name} adicionado às suas assinaturas e o pagamento de {amount} de hoje registado em Software e assinaturas.",
   "Added {name} to your subscriptions.": "{name} adicionado às suas assinaturas.",
-  "We'll remind you before it renews on {date}.": "Vamos lembrá-lo antes da renovação a {date}."
+  "We'll remind you before it renews on {date}.": "Vamos lembrá-lo antes da renovação a {date}.",
+  "Give the gallery a name.": "Dê um nome à galeria.",
+  "(optional)": "(opcional)",
+  "Search clients, or leave empty": "Pesquise um cliente, ou deixe vazio",
+  "It will also show on the client's page for this project.": "Também aparecerá na página do cliente deste projeto.",
+  "No client": "Sem cliente",
+  "\"{title}\" is published. Share its link from the gallery.": "«{title}» está publicada. Partilhe o link a partir da galeria.",
+  "e.g. Ada & Tunde wedding": "ex. Casamento de Ada e Tunde",
+  "Create a gallery, add your photos and share it with anyone. Linking a client or project is optional.": "Crie uma galeria, adicione as suas fotos e partilhe-a com quem quiser. Associar um cliente ou projeto é opcional."
 }

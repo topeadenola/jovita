@@ -1794,5 +1794,13 @@
   "Add {name} ({amount} {per})": "Ongeza {name} ({amount} {per})",
   "Added {name} to your subscriptions and logged today's {amount} under Software and subscriptions.": "{name} imeongezwa kwenye usajili wako na malipo ya leo ya {amount} yamerekodiwa chini ya Programu na usajili.",
   "Added {name} to your subscriptions.": "{name} imeongezwa kwenye usajili wako.",
-  "We'll remind you before it renews on {date}.": "Tutakukumbusha kabla haijasasishwa tarehe {date}."
+  "We'll remind you before it renews on {date}.": "Tutakukumbusha kabla haijasasishwa tarehe {date}.",
+  "Give the gallery a name.": "Ipe galeria jina.",
+  "(optional)": "(si lazima)",
+  "Search clients, or leave empty": "Tafuta mteja, au acha wazi",
+  "It will also show on the client's page for this project.": "Itaonekana pia kwenye ukurasa wa mteja wa mradi huu.",
+  "No client": "Hakuna mteja",
+  "\"{title}\" is published. Share its link from the gallery.": "«{title}» imechapishwa. Shiriki kiungo chake kutoka kwenye galeria.",
+  "e.g. Ada & Tunde wedding": "mf. Harusi ya Ada na Tunde",
+  "Create a gallery, add your photos and share it with anyone. Linking a client or project is optional.": "Unda galeria, ongeza picha zako na uishiriki na mtu yeyote. Kuunganisha mteja au mradi si lazima."
 }
