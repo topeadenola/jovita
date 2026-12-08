@@ -7,11 +7,11 @@ import { fdate, money } from "./format";
 import { supabase } from "../supabase";
 
 const PLUM = [38, 20, 51], MUTED = [94, 80, 105], LINE = [228, 220, 238], SUNKEN = [243, 237, 251], GOOD = [31, 122, 77], GOOD_TINT = [227, 245, 235];
-const FONTS = [["Figtree_400Regular.ttf", "Figtree", "normal"], ["Figtree_700Bold.ttf", "Figtree", "bold"], ["BricolageGrotesque_400Regular.ttf", "Bricolage", "normal"], ["BricolageGrotesque_700Bold.ttf", "Bricolage", "bold"]];
+export const FONTS = [["Figtree_400Regular.ttf", "Figtree", "normal"], ["Figtree_700Bold.ttf", "Figtree", "bold"], ["BricolageGrotesque_400Regular.ttf", "Bricolage", "normal"], ["BricolageGrotesque_700Bold.ttf", "Bricolage", "bold"]];
 let fontCache = null;
 
 const toB64 = (buf) => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
-async function loadFonts() {
+export async function loadFonts() {
   if (!fontCache) fontCache = Promise.all(FONTS.map(async ([f]) => toB64(await (await fetch(`/fonts/${f}`)).arrayBuffer())));
   return fontCache;
 }
@@ -21,7 +21,7 @@ async function logoBlob(path, url) {
   if (url) { try { const r = await fetch(url, { mode: "cors", cache: "no-store" }); if (r.ok) return await r.blob(); } catch { /* no logo */ } }
   return null;
 }
-async function loadImage(path, url) {
+export async function loadImage(path, url) {
   const blob = await logoBlob(path, url);
   if (!blob) return null;
   try {

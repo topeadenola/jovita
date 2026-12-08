@@ -3,6 +3,7 @@ import { tidyBullets } from "../lib/bullets";
 import { useParams } from "react-router-dom";
 import { supabase } from "../supabase";
 import StudioLogo from "../components/StudioLogo";
+import CallSheetView from "../components/CallSheetView";
 import Icon, { Mark } from "../components/Icon";
 import { Pill, useToast } from "../components/ui";
 import { balanceOf, fdate, fday, first, ftime, invState, money } from "../lib/format";
@@ -91,6 +92,9 @@ export default function Portal() {
     setD(error ? null : data);
   }, [token]);
   useEffect(() => { load(); }, [load]);
+  // The call sheet, when the studio has shared it (the client fills in the vendors)
+  const [sheet, setSheet] = useState(null);
+  useEffect(() => { supabase.rpc("call_sheet_view", { p_token: token }).then(({ data }) => setSheet(data || null), () => {}); }, [token]);
   // Let the studio know their client opened the page (quote / invoice "Viewed")
   useEffect(() => { supabase.rpc("portal_seen", { p_token: token }).then(() => {}, () => {}); }, [token]);
   const [accepting, setAccepting] = useState(false);
@@ -257,6 +261,8 @@ export default function Portal() {
             v0: ++step
           })} done={p.release_signed} doneText={tx("Signed. Thank you for letting us share your photos!")} text={fill(d.release, vals)} signLabel={tx("Sign model release")}
             onSign={async (name) => { const { error } = await supabase.rpc("portal_sign_release", { p_token: token, p_name: name }); if (error) throw error; toast(tx("Model release signed. Thank you!"), true); load(); }} />}
+
+          {sheet && <CallSheetView data={sheet} token={token} title={tx("{v0}. Your call sheet", { v0: ++step })} />}
 
           <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}><h2 className="h-m">{++step}{tx(". Your gallery")}</h2><Pill c={d.gallery ? "p-success" : "p-neutral"}>{d.gallery ? tx("Ready") : tx("After the shoot")}</Pill></div>

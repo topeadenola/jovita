@@ -21,6 +21,7 @@ import Onboarding from "./pages/Onboarding";
 import ClientGallery from "./pages/ClientGallery";
 import StudioSite from "./pages/StudioSite";
 import InvoiceView from "./pages/InvoiceView";
+import CallSheetPage from "./pages/CallSheetPage";
 import { onStudioHost } from "./lib/links";
 import { SpotlightList, SpotlightPost } from "./pages/Spotlight";
 import { LeaveGuard } from "./lib/unsaved";
@@ -109,6 +110,7 @@ function JovitaApp() {
       <Route path="/p/:token" element={<Portal />} />
       <Route path="/g/:token" element={<ClientGallery />} />
       <Route path="/i/:token" element={<InvoiceView />} />
+      <Route path="/cs/:token" element={<CallSheetPage />} />
       {["/about", "/help", "/privacy", "/pricing"].map((p) => <Route key={p} path={p} element={<ToSite />} />)}
       <Route path="/spotlight" element={<SpotlightList />} />
       <Route path="/spotlight/:slug" element={<SpotlightPost />} />

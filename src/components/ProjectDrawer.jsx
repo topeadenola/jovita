@@ -10,6 +10,7 @@ import { tx } from "../lib/i18n";
 import { useUi } from "./Shell";
 import { fill, values } from "../lib/merge";
 import SendContract from "./SendContract";
+import CallSheetEditor from "./CallSheetEditor";
 
 export default function ProjectDrawer({ id, onClose, onNewInvoice }) {
   const { project, client, clients = [], invoices, templates, update, remove, studio, bookings = [] } = useData();
@@ -20,6 +21,7 @@ export default function ProjectDrawer({ id, onClose, onNewInvoice }) {
   const [showContract, setShowContract] = useState(false);
   const [sendingContract, setSendingContract] = useState(false);
   const [delDocs, setDelDocs] = useState(false);
+  const [callSheet, setCallSheet] = useState(false);
   const p = project(id);
   const [f, setF] = useState(() => p ? { title: p.title, type: p.type, session_date: p.session_date || "", amount: String(Number(p.amount) || ""), currency: p.currency, people: p.people || [] } : null);
   const [saving, setSaving] = useState(false);
@@ -113,6 +115,10 @@ export default function ProjectDrawer({ id, onClose, onNewInvoice }) {
             <select id="pd-release" value={p.release_template_id || ""} disabled={p.release_signed} onChange={(e) => set({ release_template_id: e.target.value || null }, tx("Model release updated"))}>
               {releases.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}<option value="">{tx("Not needed")}</option></select></div>
         </div>
+        <div className="switch">
+          <div><b>{tx("Call sheet")}</b><span>{p.call_sheet ? (p.call_sheet.client_updated_at ? tx("{name} filled in the vendors", { name: first(c.name) }) : p.call_sheet.shared ? tx("On {name}'s client page, waiting for vendors", { name: first(c.name) }) : tx("Ready. Share it with {name} or the crew", { name: first(c.name) })) : tx("Who's on the shoot, where, when and the day's schedule")}</span></div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCallSheet(true)}><Icon name="file" />{p.call_sheet ? tx("Open call sheet") : tx("Make a call sheet")}</button>
+        </div>
         {showContract && (() => {
           const t = contracts.find((x) => x.id === p.contract_template_id) || contracts.find((x) => x.is_default) || contracts[0];
           const b = bookings.filter((x) => x.project_id === p.id).sort((x, y) => (x.starts_at > y.starts_at ? 1 : -1))[0];
@@ -154,6 +160,7 @@ export default function ProjectDrawer({ id, onClose, onNewInvoice }) {
           }}>{tx("Delete project")}</button>
         </div>
       ) : <button className="btn btn-ghost" style={{ alignSelf: "flex-start", color: "var(--danger)" }} onClick={() => setConfirmDelete(true)}>{tx("Delete project")}</button>}
+      {callSheet && <CallSheetEditor projectId={p.id} onClose={() => setCallSheet(false)} />}
       {sendingContract && <SendContract clientId={p.client_id} projectId={p.id} onClose={() => setSendingContract(false)} />}
     </Drawer>
   );

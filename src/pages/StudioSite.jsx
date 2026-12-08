@@ -10,6 +10,7 @@ import { Mark } from "../components/Icon";
 import ClientGallery from "./ClientGallery";
 import Portal from "./Portal";
 import InvoiceView from "./InvoiceView";
+import CallSheetPage from "./CallSheetPage";
 
 function useSite() {
   const [site, setSite] = useState(undefined);
@@ -59,6 +60,7 @@ export default function StudioSite() {
       <Route path="/g/:token" element={<ClientGallery />} />
       <Route path="/p/:token" element={<Portal />} />
       <Route path="/i/:token" element={<InvoiceView />} />
+      <Route path="/cs/:token" element={<CallSheetPage />} />
       <Route path="/:slug" element={<NamedGallery />} />
       <Route path="*" element={<Home />} />
     </Routes>
