@@ -16,7 +16,7 @@ import ClientPicker from "./ClientPicker";
 import { studioBase } from "../lib/links";
 import { invoicePdf } from "../lib/invoicePdf";
 import ItemsEditor from "./ItemsEditor";
-import { copyItems, counts, isChoice, isOptional, hasOptions, keepItem, layout, picUrl, totalsOf, unpick } from "../lib/items";
+import { copyItems, counts, isChoice, isOptional, hasOptions, keepItem, kindLock, layout, picUrl, totalsOf, unpick } from "../lib/items";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -285,6 +285,18 @@ export default function InvoiceEditor({ id, onClose, startSend = false }) {
     toast(tx("Payment removed"));
   };
   const owed = Math.max(0, t.total - Number(inv.amount_paid || 0));
+  // Invoice ⇄ quote, straight from the top of the editor
+  const lock = kindLock(inv, d.items);
+  const switchKind = async (to) => {
+    if (to === inv.kind) return;
+    if (lock) return toast(lock);
+    if (inv.status === "sent" && !window.confirm(to === "quote"
+      ? tx("Invoice #{number} was already sent to {name}. Change it to a quote? Their page shows it as a quote to accept instead of a bill to pay. Send it again so they get the updated one.", { number: inv.number, name: first(c.name) })
+      : tx("Quote #{number} was already sent to {name}. Change it to an invoice? Their page shows it as a bill to pay. Send it again so they get the updated one.", { number: inv.number, name: first(c.name) }))) return;
+    await flush();
+    try { await update("invoices", id, { kind: to }); toast(to === "quote" ? tx("Changed to a quote") : tx("Changed to an invoice")); }
+    catch (e) { toast(e.message); }
+  };
 
   return (
     <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={title}>
@@ -292,6 +304,11 @@ export default function InvoiceEditor({ id, onClose, startSend = false }) {
         <header className="sheet-bar">
           <button type="button" className="x" onClick={close} aria-label={tx("Close")}><Icon name="x" /></button>
           <div className="sheet-title"><b>{title}</b><span>{c.name}{d.project_id ? " · " + (projects.find((p) => p.id === d.project_id)?.title || "") : ""}{inv.viewed_at ? " · " + tx("{name} opened it {date}", { name: c.name.split(" ")[0], date: fdate(inv.viewed_at) }) : ""}</span></div>
+          <div className="kind-switch" role="radiogroup" aria-label={tx("Document type")} title={lock || undefined}>
+            {[["invoice", tx("Invoice")], ["quote", tx("Quote")]].map(([k, label]) => (
+              <button key={k} type="button" role="radio" aria-checked={inv.kind === k || (k === "invoice" && !inv.kind)} disabled={!!lock && inv.kind !== k} onClick={() => switchKind(k)}>{label}</button>
+            ))}
+          </div>
           <Pill c={st.c}>{tx(st.k)}</Pill>
           <SaveState status={status} />
           <span className="spacer" />
@@ -303,7 +320,6 @@ export default function InvoiceEditor({ id, onClose, startSend = false }) {
                 {canPay && <button type="button" onClick={async () => { setMenu(false); await flush(); setPaying(true); }}><Icon name="wallet" />{tx("Record a part payment")}</button>}
                 {inv.status === "paid" && !quote && <button type="button" onClick={async () => { setMenu(false); await markUnpaid(); }}><Icon name="x" />{tx("Mark as unpaid")}</button>}
                 {inv.status !== "paid" && !quote && <button type="button" onClick={async () => { setMenu(false); await flush(); await invoiceAction({ ...inv, amount: t.total }, "markpaid"); onClose(); }}><Icon name="check" />{tx("Mark as paid")}</button>}
-                {inv.status === "draft" && <button type="button" onClick={() => { setMenu(false); update("invoices", id, { kind: quote ? "invoice" : "quote" }); toast(quote ? tx("Changed to an invoice") : tx("Changed to a quote")); }}><Icon name="file" />{quote ? tx("Change to an invoice") : tx("Change to a quote")}</button>}
                 {inv.status === "sent" && !quote && <button type="button" onClick={async () => { setMenu(false); await flush(); invoiceAction(inv, "nudge", { copy_me: copyMe }); }}><Icon name="send" />{tx("Send a nudge")}</button>}
                 {inv.status === "sent" && !quote && <button type="button" onClick={async () => { setMenu(false); await openSend(); }}><Icon name="send" />{tx("Send updated invoice")}</button>}
                 {inv.status !== "paid" && inv.status !== "cancelled" && <button type="button" onClick={async () => { setMenu(false); await flush(); await invoiceAction(inv, "cancel"); onClose(); }}><Icon name="x" />{quote ? tx("Withdraw quote") : tx("Cancel invoice")}</button>}

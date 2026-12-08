@@ -3,7 +3,7 @@
 // Anything touching money or a client's inbox (mark paid, send) asks you to confirm first.
 import { addDays, fdate, first, invState, money, PROJECT_TYPES } from "./format";
 import { tx } from "./i18n";
-import { copyItems, counts, keepItem } from "./items";
+import { copyItems, counts, keepItem, kindLock } from "./items";
 import { totals } from "../components/InvoiceEditor";
 import { EXPENSE_CATEGORIES, nextRenewalAfter } from "./accounting";
 
@@ -302,17 +302,23 @@ export function fromBrain(actions = [], ctx) {
         if (a.label) patch.label = a.label;
         if (typeof a.notes === "string") patch.notes = a.notes;
         if (/^\d{4}-\d{2}-\d{2}$/.test(a.due_date || "")) patch.due_date = a.due_date;
+        // Invoice ⇄ quote
+        const to = a.kind === "quote" || a.kind === "invoice" ? a.kind : null;
+        if (to && to !== (i.kind || "invoice")) { const why = kindLock(i, patch.items); if (why) return { text: why }; patch.kind = to; }
         const t = totals({ ...i, ...patch });
         patch.amount = t.total;
         await ctx.ui.updateInvoice(i.id, patch);
-        const done = tx("Updated #{number}. New total {total}.", { number: i.number, total: money(t.total, i.currency) });
+        const done = patch.kind ? tx("#{number} is now a {kind}. Total {total}.", { number: i.number, kind: patch.kind === "quote" ? tx("quote") : tx("invoice"), total: money(t.total, i.currency) })
+          : tx("Updated #{number}. New total {total}.", { number: i.number, total: money(t.total, i.currency) });
         if (resend && i.status === "sent") { await ctx.ui.sendInvoice({ ...i, ...patch }); return { text: done + " " + tx("We've emailed the updated one to {name}.", { name: first(clients.find((c) => c.id === i.client_id)?.name || "") }) }; }
         return { text: done, buttons: [{ label: tx("Open it"), run: () => { ctx.ui.openInvoice(i.id); return null; } }] };
       };
       if (a.resend && i.status === "sent") {
         buttons.push({ label: tx("Update and send #{number}", { number: i.number }), primary: true, run: () => apply(true) });
         buttons.push({ label: tx("Update only"), run: () => apply(false) });
-      } else buttons.push({ label: tx("Update #{number}", { number: i.number }), primary: true, run: () => apply(false) });
+      } else buttons.push({ label: a.kind && a.kind !== (i.kind || "invoice") && Object.keys(a).filter((k) => !["invoice_id", "kind"].includes(k)).length === 0
+        ? (a.kind === "quote" ? tx("Change #{number} to a quote", { number: i.number }) : tx("Change #{number} to an invoice", { number: i.number }))
+        : tx("Update #{number}", { number: i.number }), primary: true, run: () => apply(false) });
       buttons.push({ label: tx("Open it first"), run: () => { ctx.ui.openInvoice(i.id); return null; } });
     } else if (tool === "send_invoice" || tool === "mark_paid") {
       const i = invoices.find((x) => x.id === a.invoice_id);

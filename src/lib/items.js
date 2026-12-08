@@ -1,3 +1,4 @@
+import { tx } from "./i18n";
 // Package and quote items come in a few kinds:
 //   standard  – always included (no type, or type "standard")
 //   choice    – the client picks ONE item from its group (items share a `group`; `selected` marks the pick)
@@ -100,4 +101,16 @@ export function fromTotal(d, items) {
   (items || []).forEach((it) => { if (isChoice(it) && open.includes(it.group)) { const p = num(it.qty) * num(it.price); if (!cheapest[it.group] || p < cheapest[it.group].p) cheapest[it.group] = { id: it.id, p }; } });
   const picked = (items || []).map((it) => isChoice(it) && open.includes(it.group) ? { ...it, selected: it.id === cheapest[it.group].id } : it);
   return totalsOf(d, picked).total;
+}
+
+// Can this invoice become a quote (or this quote an invoice)? null when it can, otherwise the reason.
+// Drafts and sent ones can switch; anything paid, part-paid, accepted or cancelled stays as it is.
+export function kindLock(inv, items = inv?.items) {
+  if (!inv) return "";
+  const quote = inv.kind === "quote";
+  if (inv.status === "paid" || Number(inv.amount_paid) > 0 || inv.payment_reported_at) return tx("It has a payment on it, so it stays an invoice.");
+  if (inv.status === "cancelled") return quote ? tx("This quote was withdrawn.") : tx("This invoice was cancelled.");
+  if (quote && inv.accepted_at) return tx("This quote was accepted and already became an invoice.");
+  if (quote && openGroups(items).length) return tx("Pick one option in each \"Choose one\" group first, so the invoice has a total.");
+  return null;
 }
