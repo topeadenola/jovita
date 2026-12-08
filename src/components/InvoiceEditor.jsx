@@ -16,7 +16,7 @@ import ClientPicker from "./ClientPicker";
 import { studioBase } from "../lib/links";
 import { invoicePdf } from "../lib/invoicePdf";
 import ItemsEditor from "./ItemsEditor";
-import { copyItems, counts, isChoice, isOptional, hasOptions, keepItem, kindLock, layout, picUrl, totalsOf, unpick } from "../lib/items";
+import { copyItems, counts, fromTotal, isChoice, isOptional, hasOptions, keepItem, kindLock, layout, picUrl, totalsOf, unpick } from "../lib/items";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -374,13 +374,14 @@ export default function InvoiceEditor({ id, onClose, startSend = false }) {
                 <div className="inv-items-head" aria-hidden="true"><span>{tx("Item")}</span><span>{tx("Qty")}</span><span>{tx("Price")}</span><span className="right">{tx("Amount")}</span></div>
                 <ItemsEditor items={d.items} onChange={(items) => setD((x) => ({ ...x, items }))} currency={d.currency} quote={quote} />
                 <div className="inv-totals">
-                  <div><span>{tx("Subtotal")}</span><b className="num">{money(t.subtotal, d.currency)}</b></div>
+                  {(() => { const f = quote ? fromTotal(d, d.items) : null; return f != null ? <p className="sub" style={{ fontSize: 13, margin: 0 }}>{tx("Nothing is picked yet, so these show the cheapest choice. The discount comes off whatever the client picks.")}</p> : null; })()}
+                  <div><span>{tx("Subtotal")}</span><b className="num">{money(quote && fromTotal(d, d.items) != null ? fromTotal({ ...d, discount: 0, tax_rate: 0 }, d.items) : t.subtotal, d.currency)}</b></div>
                   <div><span>{tx("Discount")}</span>
                     <span className="inv-inline"><MoneyInput value={d.discount} onChange={(v) => set("discount", v)} aria-label={tx("Discount")} />
                       <select value={d.discount_type} onChange={(e) => set("discount_type", e.target.value)} aria-label={tx("Discount type")}><option value="amount">{SYM[d.currency]}</option><option value="percent">%</option></select></span>
-                    <b className="num">− {money(t.discount, d.currency)}</b></div>
+                    <b className="num">− {quote && fromTotal(d, d.items) != null ? (d.discount_type === "percent" ? `${Number(d.discount) || 0}%` : money(Number(d.discount) || 0, d.currency)) : money(t.discount, d.currency)}</b></div>
                   <div><span>{tx("Tax")}</span><span className="inv-inline"><input type="number" min="0" step="0.1" value={d.tax_rate} onChange={(e) => set("tax_rate", e.target.value)} aria-label={tx("Tax rate")} /><em>%</em></span><b className="num">{money(t.tax, d.currency)}</b></div>
-                  <div className="inv-total"><span>{tx("Total")}</span><b className="num">{money(t.total, d.currency)}</b></div>
+                  <div className="inv-total"><span>{tx("Total")}</span><b className="num">{quote && fromTotal(d, d.items) != null ? tx("From {amount}", { amount: money(fromTotal(d, d.items), d.currency) }) : money(t.total, d.currency)}</b></div>
                 </div>
               </section>
 

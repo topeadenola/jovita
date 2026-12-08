@@ -276,7 +276,7 @@ export default function Portal() {
           <section className="card"><h2 className="h-m" style={{ marginBottom: 8 }}>{tx("Your session")}</h2>
             <div className="todo">
               <div className="todo-item"><span className="dot d-joy"><Icon name="calendar" /></span><div className="todo-text"><b>{fday(d.booking?.starts_at || p.session_date)}</b><span>{d.booking ? ftime(d.booking.starts_at) : tx("Time to be confirmed")}</span></div></div>
-              <div className="todo-item"><span className="dot d-info"><Icon name="clock" /></span><div className="todo-text"><b>{d.booking?.location || tx("Location to be confirmed")}</b><span>{tx("Total")}{" "}{money(p.amount, p.currency)}</span></div></div>
+              <div className="todo-item"><span className="dot d-info"><Icon name="clock" /></span><div className="todo-text"><b>{d.booking?.location || tx("Location to be confirmed")}</b><span>{Number(p.amount) > 0 || !quotes.length ? <>{tx("Total")}{" "}{money(p.amount, p.currency)}</> : fromTotal(quotes[0], itemsOf(quotes[0])) != null ? tx("From {amount}", { amount: money(fromTotal(quotes[0], itemsOf(quotes[0])), quotes[0].currency) }) : <>{tx("Total")}{" "}{money(live[quotes[0].id] ?? quotes[0].amount, quotes[0].currency)}</>}</span></div></div>
             </div>
           </section>
           <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
