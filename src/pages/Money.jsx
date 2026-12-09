@@ -75,7 +75,7 @@ function Invoices() {
                     {i.status === "sent" && i.kind === "quote" && <span className="sub" style={{ fontSize: 13 }}>{i.review_at ? tx("Update the quote and send it again") : tx("Waiting for a yes")}</span>}
                     {i.status === "sent" && i.kind !== "quote" && <>{st.k !== "Sent" && <button className="btn btn-secondary btn-sm" onClick={() => invoiceAction(i, "nudge")}>{tx("Nudge")}</button>}{" "}
                       <button className="btn btn-ghost btn-sm" onClick={() => invoiceAction(i, "markpaid")}><Icon name="check" />{tx("Mark paid")}</button></>}
-                    {i.status === "paid" && <span className="sub" style={{ fontSize: 13 }}>{tx("Paid")}</span>}
+                    {i.status === "paid" && i.kind !== "quote" && <button className="btn btn-ghost btn-sm" onClick={() => invoiceAction(i, "receipt")}><Icon name="send" />{tx("Send receipt")}</button>}
                   </td>
                 </tr>
               );

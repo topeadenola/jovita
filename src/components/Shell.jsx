@@ -14,12 +14,12 @@ import StudioLogo from "./StudioLogo";
 import InvoiceEditor from "./InvoiceEditor";
 import GalleryEditor from "./GalleryEditor";
 import PaidMoment from "./PaidMoment";
+import { useActions } from "../lib/actions";
 import Reminders from "./Reminders";
 import { PlanBadge, SideStorage, UpgradeSheet } from "./Upgrade";
 import { loadPlan, planFromStudio } from "../lib/plan";
 import { AskIcon } from "./Jo";
 import { applyTheme, resolve } from "../lib/theme";
-import { mailLink } from "../lib/voice";
 
 const UiCtx = createContext(null);
 export const useUi = () => useContext(UiCtx);
@@ -32,6 +32,7 @@ const NAV = [
 
 export default function Shell({ children }) {
   const { studio, messages, invoices, clients, updateStudio } = useData();
+  const { invoiceAction } = useActions();
   const toast = useToast();
   const [q, setQ] = useState("");
   // The Jovita team gets a link to Jovita HQ (the admin). Nobody else sees it; HQ checks again on its side.
@@ -57,13 +58,6 @@ export default function Shell({ children }) {
     const next = mode === "dark" ? "light" : "dark";
     applyTheme(next);
     updateStudio({ theme: next }).catch(() => {});
-  };
-  const thanks = (p) => {
-    const c = clients.find((x) => x.id === p.clientId);
-    if (!c) return;
-    const text = tx("Hi {name}! Payment received, thank you so much. It was a joy working with you.", { name: c.name.split(" ")[0] }) + (studio.owner_first_name ? "\n" + String(studio.owner_first_name).split(" ")[0] : "");
-    const url = mailLink(c.email, tx("Thank you!"), text);
-    if (url) window.open(url, "_blank", "noopener");
   };
   // Announcements from Jovita HQ (dismissed ones stay hidden on this device)
   const [news, setNews] = useState([]);
@@ -172,7 +166,7 @@ export default function Shell({ children }) {
       {ask && <AskJovita onClose={() => setAsk(false)} />}
       <Reminders />
       {upgrade && <UpgradeSheet plan={plan} onPlan={setPlan} onClose={() => setUpgrade(false)} />}
-      <PaidMoment onThanks={thanks} />
+      <PaidMoment onReceipt={(p) => { const i = invoices.find((x) => x.id === p.invoiceId); return i ? invoiceAction(i, "receipt") : false; }} />
       {openProject && !modal && <ProjectDrawer id={openProject} onClose={() => setOpenProject(null)} onNewInvoice={(pid) => setModal({ kind: "invoice", pre: pid })} />}
     </UiCtx.Provider>
   );

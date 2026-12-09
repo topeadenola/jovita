@@ -373,10 +373,15 @@ Deno.serve(async (req) => {
       const due = inv.due_date ? new Date(inv.due_date) : null;
       const daysLeft = due ? Math.round((due.getTime() - Date.now()) / 864e5) : null;
       const due_text = daysLeft == null ? "due soon" : daysLeft > 1 ? `due in ${daysLeft} days` : daysLeft === 1 ? "due tomorrow" : daysLeft === 0 ? "due today" : `${-daysLeft} day${daysLeft === -1 ? "" : "s"} overdue`;
+      // A receipt for a part payment shows that payment (amount, date, method); a fully paid invoice shows the total
+      const pays = Array.isArray(inv.payments) ? inv.payments.filter((x: any) => Number(x?.amount) > 0) : [];
+      const last = pays[pays.length - 1];
+      const part = kind === "receipt" && inv.status !== "paid" && last;
+      if (kind === "receipt" && inv.status !== "paid" && !(Number(inv.amount_paid) > 0)) throw new Error("There's no payment on this invoice yet.");
       const params = {
-        ...studioParams, client_first_name: firstName(c.name), invoice_number: inv.number, amount: amountText(inv, kind),
+        ...studioParams, client_first_name: firstName(c.name), invoice_number: inv.number, amount: part ? money(last.amount, inv.currency) : amountText(inv, kind),
         due_date: day(inv.due_date) || "on receipt", due_text, project_name: p?.title || inv.label || "Your session", link,
-        paid_at: day(inv.paid_at || new Date().toISOString()), method: inv.payment_method || "—",
+        paid_at: day(part ? last.date : inv.paid_at || last?.date || new Date().toISOString()), method: (part ? last.method : inv.payment_method || last?.method) || "—",
         balance: money(inv.status === "paid" ? 0 : Math.max(0, Number(inv.amount) - Number(inv.amount_paid || 0)), inv.currency),
       };
       id = await brevo(TEMPLATES[kind], { email: c.email, name: c.name }, params, asStudio, replyToStudio, copy, kind === "payment_reminder"); // reminders go through Resend

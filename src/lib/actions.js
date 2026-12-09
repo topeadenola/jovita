@@ -80,7 +80,15 @@ export function useActions() {
         await update("invoices", i.id, { status: "paid", paid_at: new Date().toISOString() });
         if (i.project_id) await update("projects", i.project_id, { deposit_paid: true });
         await update("clients", i.client_id, { status: "client" });
-        return celebratePaid({ name: first(client(i.client_id).name), amount: money(i.amount, i.currency), label: i.label, clientId: i.client_id });
+        // Email the receipt straight away when asked (from Record a payment); otherwise the paid screen offers it
+        let receiptSent = false;
+        if (opts.receipt) { const r = await sendEmail("receipt", { invoice_id: i.id }); receiptSent = r.ok; if (!r.ok) toast(tx("Paid, but the receipt didn't send. {reason}", { reason: r.reason })); }
+        return celebratePaid({ name: first(client(i.client_id).name), amount: money(i.amount, i.currency), label: i.label, clientId: i.client_id, invoiceId: i.id, receiptSent });
+      }
+      if (a === "receipt") {
+        const r = await sendEmail("receipt", { invoice_id: i.id, copy_me: opts.copy_me ?? undefined });
+        if (r.ok) { toast(tx("Thank-you and receipt for #{number} emailed to {first}", { number: i.number, first: first(client(i.client_id).name) }), true); return true; }
+        toast(tx("The receipt didn't send. {reason}", { reason: r.reason })); return false;
       }
       if (a === "send") {
         const quote = i.kind === "quote";

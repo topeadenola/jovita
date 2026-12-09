@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { tidyBullets } from "../lib/bullets";
 import ContractPreview from "./ContractPreview";
+import CallSheetEditor from "./CallSheetEditor";
+import { newSheet } from "../lib/callSheet";
 import PeoplePicker from "./PeoplePicker";
 import { useData } from "../lib/data";
 import { useActions } from "../lib/actions";
@@ -106,6 +108,8 @@ function RecordPayment({ inv, total, onClose, onDone }) {
   const owed = Math.max(0, Math.round((total - Number(inv.amount_paid || 0)) * 100) / 100);
   const [f, setF] = useState({ amount: String(owed), date: isoDay(new Date()), method: "Bank transfer", note: "" });
   const [busy, setBusy] = useState(false);
+  const email = client(inv.client_id).email;
+  const [receipt, setReceipt] = useState(!!email);
   const save = async (e) => {
     e.preventDefault();
     const amt = Math.round(n(f.amount) * 100) / 100;
@@ -117,7 +121,8 @@ function RecordPayment({ inv, total, onClose, onDone }) {
       const paid = Math.round((Number(inv.amount_paid || 0) + amt) * 100) / 100;
       await update("invoices", inv.id, { payments, amount_paid: paid, payment_method: f.method });
       if (inv.project_id) await update("projects", inv.project_id, { deposit_paid: true }).catch(() => {});
-      if (paid >= total - 0.001) { await invoiceAction({ ...inv, amount: total, amount_paid: paid }, "markpaid"); }
+      if (paid >= total - 0.001) { await invoiceAction({ ...inv, amount: total, amount_paid: paid }, "markpaid", { receipt }); }
+      else if (receipt) { const ok = await invoiceAction({ ...inv, amount: total, amount_paid: paid, payments }, "receipt"); if (ok) toast(tx("{amount} recorded and a thank-you with the receipt emailed to {name}. {balance} still to pay.", { amount: money(amt, inv.currency), name: first(client(inv.client_id).name), balance: money(total - paid, inv.currency) }), true); }
       else toast(tx("{amount} recorded. {balance} still to pay.", { amount: money(amt, inv.currency), balance: money(total - paid, inv.currency) }), true);
       onDone?.();
       onClose();
@@ -135,6 +140,7 @@ function RecordPayment({ inv, total, onClose, onDone }) {
         <div className="chips">{[[0.5, "Half"], [1, "All of it"]].map(([k, l]) => <button key={l} type="button" className="chip" onClick={() => setF({ ...f, amount: String(Math.round(owed * k * 100) / 100) })}>{tx(l)}</button>)}</div>
         <div className="field"><label htmlFor="rp-m">{tx("How they paid")}</label><select id="rp-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{PAY_WAYS.map((m) => <option key={m} value={m}>{tx(m)}</option>)}</select></div>
         <div className="field"><label htmlFor="rp-n">{tx("Note (optional)")}</label><input id="rp-n" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={tx("e.g. Deposit")} /></div>
+        <label className="check"><input type="checkbox" checked={receipt} disabled={!email} onChange={(e) => setReceipt(e.target.checked)} />{email ? tx("Email {name} a thank-you with the receipt ({email})", { name: first(client(inv.client_id).name), email }) : tx("Add an email for {name} to send them a receipt", { name: first(client(inv.client_id).name) })}</label>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}><button type="button" className="btn btn-ghost" onClick={onClose}>{tx("Cancel")}</button><button className="btn btn-primary" disabled={busy}>{busy ? tx("Saving…") : tx("Record payment")}</button></div>
       </form>
     </Modal>
@@ -143,7 +149,7 @@ function RecordPayment({ inv, total, onClose, onDone }) {
 
 // Before sending: optionally add a contract for the client to sign on the same page as the quote or invoice
 function SendDialog({ inv, d, total, quote, copyMe, setCopyMe, onSend, onClose }) {
-  const { templates, projects, client, clients = [], insert, update } = useData();
+  const { templates, projects, client, clients = [], insert, update, studio, bookings = [] } = useData();
   const toast = useToast();
   const c = client(d.client_id);
   const contracts = templates.filter((t) => t.kind === "contract").sort((a, b) => (b.is_default - a.is_default) || a.name.localeCompare(b.name));
@@ -153,6 +159,10 @@ function SendDialog({ inv, d, total, quote, copyMe, setCopyMe, onSend, onClose }
   const [tid, setTid] = useState(p?.contract_template_id || contracts[0]?.id || "");
   const [busy, setBusy] = useState(false);
   const [look, setLook] = useState(false);
+  // The call sheet goes on the same client page, where they fill in their vendors
+  const sheetOn = !!p?.call_sheet?.shared;
+  const [sheet, setSheet] = useState(sheetOn);
+  const [editSheet, setEditSheet] = useState(false);
   const go = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -160,12 +170,18 @@ function SendDialog({ inv, d, total, quote, copyMe, setCopyMe, onSend, onClose }
       let projectId = d.project_id || null;
       // A quote always goes to the client's page (where they pick options and accept), and a contract lives there too.
       // No project yet: make one for this job.
-      if ((quote || (add && tid)) && !signed) {
+      if (((quote || (add && tid)) && !signed) || (sheet && !sheetOn)) {
         if (!projectId) {
           const np = await insert("projects", { ...(d.people?.length ? { people: d.people } : {}), client_id: d.client_id, title: d.label?.trim() || d.items.find((it) => it.name?.trim())?.name.trim() || (quote ? tx("Quote") : tx("Invoice")), type: "Portrait", stage: quote ? "inquiry" : "booked", amount: total, currency: d.currency, contract_template_id: add && tid ? tid : null });
           projectId = np.id;
           await update("invoices", inv.id, { project_id: projectId });
-        } else if (add && tid && p.contract_template_id !== tid) await update("projects", projectId, { contract_template_id: tid });
+        } else if (add && tid && !signed && p.contract_template_id !== tid) await update("projects", projectId, { contract_template_id: tid });
+      }
+      // Put the call sheet on their page (made from what Jovita knows, if there isn't one yet)
+      if (sheet && !sheetOn && projectId) {
+        const pr0 = projects.find((x) => x.id === projectId) || { id: projectId, title: d.label, client_id: d.client_id };
+        const booking = bookings.filter((b) => b.project_id === projectId).sort((a, b) => (a.starts_at > b.starts_at ? 1 : -1))[0];
+        await update("projects", projectId, { call_sheet: { ...(pr0.call_sheet || newSheet({ studio, client: c, project: pr0, booking })), shared: true } });
       }
       // Everyone on the quote / invoice is on the job too (they get the client page and the contract email)
       const pr = projects.find((x) => x.id === projectId);
@@ -191,10 +207,18 @@ function SendDialog({ inv, d, total, quote, copyMe, setCopyMe, onSend, onClose }
               {look && <ContractPreview template={contracts.find((t) => t.id === tid)} client={c} project={p || { title: d.label?.trim() || d.items.find((it) => it.name?.trim())?.name.trim() || tx("Quote"), type: "Portrait", amount: total, currency: d.currency }} />}</div>}
           </>
         ) : <p className="sub" style={{ fontSize: 13 }}>{tx("No contracts yet. Add one in Settings › Templates to send it with your quotes.")}</p>}
+        {sheetOn ? <p className="sub" style={{ fontSize: 13 }}><Icon name="check" /> {tx("The call sheet is already on {name}'s page.", { name: first(c.name) })}</p> : (
+          <div className="stack" style={{ gap: 6 }}>
+            <label className="check"><input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} />{tx("Add the call sheet so {name} can fill in the vendors", { name: first(c.name) })}</label>
+            {sheet && <span className="sub" style={{ fontSize: 13, paddingLeft: 30 }}>{p?.call_sheet ? tx("It shows on the same page, with your time, location and schedule.") : tx("Jovita starts one from this job: date, client, your contact and the usual roles. You can add the time and schedule any time.")}
+              {p && <>{" "}<button type="button" className="linklike" style={{ textDecoration: "underline", fontWeight: 700, color: "var(--ink)" }} onClick={() => setEditSheet(true)}>{p.call_sheet ? tx("Edit it first") : tx("Set it up first")}</button></>}</span>}
+          </div>
+        )}
         <label className="check"><input type="checkbox" checked={copyMe} onChange={(e) => setCopyMe(e.target.checked)} />{tx("Send me a copy")}</label>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}><button type="button" className="btn btn-ghost" onClick={onClose}>{tx("Cancel")}</button>
           <button className="btn btn-primary" disabled={busy}><Icon name="send" />{busy ? tx("Sending…") : tx("Send")}</button></div>
       </form>
+      {editSheet && p && <CallSheetEditor projectId={p.id} onClose={() => setEditSheet(false)} />}
     </Modal>
   );
 }
@@ -318,6 +342,7 @@ export default function InvoiceEditor({ id, onClose, startSend = false }) {
               <div className="menu" role="menu" onMouseLeave={() => setMenu(false)}>
                 <button type="button" onClick={downloadPdf}><Icon name="file" />{tx("Download PDF")}</button>
                 {canPay && <button type="button" onClick={async () => { setMenu(false); await flush(); setPaying(true); }}><Icon name="wallet" />{tx("Record a part payment")}</button>}
+                {!quote && (inv.status === "paid" || Number(inv.amount_paid) > 0) && <button type="button" onClick={async () => { setMenu(false); await flush(); await invoiceAction({ ...inv, amount: t.total }, "receipt", { copy_me: copyMe }); }}><Icon name="send" />{tx("Send a thank-you and receipt")}</button>}
                 {inv.status === "paid" && !quote && <button type="button" onClick={async () => { setMenu(false); await markUnpaid(); }}><Icon name="x" />{tx("Mark as unpaid")}</button>}
                 {inv.status !== "paid" && !quote && <button type="button" onClick={async () => { setMenu(false); await flush(); await invoiceAction({ ...inv, amount: t.total }, "markpaid"); onClose(); }}><Icon name="check" />{tx("Mark as paid")}</button>}
                 {inv.status === "sent" && !quote && <button type="button" onClick={async () => { setMenu(false); await flush(); invoiceAction(inv, "nudge", { copy_me: copyMe }); }}><Icon name="send" />{tx("Send a nudge")}</button>}

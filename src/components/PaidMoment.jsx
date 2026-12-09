@@ -7,7 +7,8 @@ export const celebratePaid = (detail) => window.dispatchEvent(new CustomEvent("j
 
 const COLS = ["#FFB320", "#E9DDFB", "#F7A6C0", "#FFFFFF", "#E89A00"];
 
-export default function PaidMoment({ onThanks }) {
+export default function PaidMoment({ onReceipt }) {
+  const [sending, setSending] = useState(false);
   const [p, setP] = useState(null);
   useEffect(() => {
     const h = (e) => setP(e.detail);
@@ -32,7 +33,8 @@ export default function PaidMoment({ onThanks }) {
         <span className="amt num">{p.amount}</span>
         <p style={{ fontSize: 14 }}>{p.label ? p.label + " · " : ""}{tx("Invoice closed. Reminders stop for you.")}</p>
         <div className="btns">
-          {onThanks && p.clientId && <button type="button" className="btn btn-joy" onClick={() => { onThanks(p); setP(null); }}>{tx("Send a thank-you")}</button>}
+          {p.receiptSent ? <p style={{ fontSize: 14, fontWeight: 700, width: "100%" }}>{tx("Thank-you and receipt emailed to {name}.", { name: p.name })}</p>
+            : onReceipt && p.invoiceId && <button type="button" className="btn btn-joy" disabled={sending} onClick={async () => { setSending(true); const ok = await onReceipt(p); setSending(false); if (ok) setP({ ...p, receiptSent: true }); }}>{sending ? tx("Sending…") : tx("Send a thank-you")}</button>}
           <button type="button" className="btn btn-out" onClick={() => setP(null)} autoFocus>{tx("Lovely, back to work")}</button>
         </div>
       </div>
