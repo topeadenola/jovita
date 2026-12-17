@@ -126,6 +126,15 @@ An optional box at the bottom of the delivery email and the guest's photos page:
 - Needs: `supabase/RUN-UPDATE-41.sql` (for the all-events copy only; per event works without it) and a redeploy of `event-drop` (the email and the guest page get the box from the function).
 Files: `supabase/functions/event-drop/index.ts` (`cleanPromo`, `promoFor`, `promoEmail`; `mine` returns `promo`), `src/pages/Events.jsx` (`PromoCard`), `src/pages/EventGuest.jsx` (`Promo`), `src/eventdrop.css` (styles at the end), `supabase/RUN-UPDATE-41.sql` (new). The state before is in `_before-promo-2026-12-17/`.
 
+## Print orders (17 Dec)
+"Buy prints" is now **Order prints**: guests order prints of **their own** event photos.
+- **Studio:** on the **Promote your studio** card, tick **Guests can order prints of their photos** (and add a price if you like). No shop link needed.
+- **Guest:** on their photos page (or from **Order prints** in the delivery email, which opens `/m/<token>?prints=1`), they tap the photos they want, choose how many of each (1-20), add an optional note (sizes etc.) and tap **Send print order**. Nothing is paid online.
+- **Studio gets:** an email (to the studio's reply address, else the owner's login email) with the photos, quantities, note and the guest's email or WhatsApp, and a **Print orders** card on the event page with **Mark done**.
+- The function checks the photos are the guest's own, and allows 5 orders per guest per day. Orders go with the event, or when the guest taps **Delete my data**.
+- Needs: `supabase/RUN-UPDATE-42.sql` (table `event_print_orders`) and a redeploy of `event-drop`. An older `prints_url` counts as "prints on".
+Files: `supabase/functions/event-drop/index.ts` (`order_prints`, `orderEmail`, `studioEmail`), `src/pages/EventGuest.jsx` (`Promo`, `PrintOrder`), `src/pages/Events.jsx` (`PromoCard`, `PrintOrders`), `src/eventdrop.css`, `supabase/RUN-UPDATE-42.sql` (new). The state before is in `_before-print-orders-2026-12-17/`.
+
 ## Privacy, in short
 - Selfie pictures are never stored. Rekognition keeps only the face data, in one collection per event.
 - That face data is deleted as soon as the guest's link is sent, and in any case 24 hours after sign-up (the `tick` clean-up).

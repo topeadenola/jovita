@@ -6,6 +6,7 @@
 //   POST { action: "selfie", guest, image }                           → indexes the face (image is base64 JPEG). The image is never saved.
 //   POST { action: "mine", guest }                                    → the guest's photos (and the studio's promo, when filled in)
 //   POST { action: "forget", guest }                                  → deletes the guest and their face data
+//   POST { action: "order_prints", guest, items: [{ photo_id, qty }], note } → a print order for the studio (their own photos only)
 // Editors (signed in, their own studio's events only):
 //   POST { action: "match", photo_ids }        → links each photo to the guests in it (face match and guest codes in the picture), and flags blurry or eyes-closed shots
 //   POST { action: "send", guest_ids }         → emails each guest their link now (email guests)
@@ -145,30 +146,31 @@ async function mail(to: { email: string; name?: string }, subject: string, html:
   });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j?.message || `Brevo error ${r.status}`); }
 }
-// ---------- the studio's promo (Buy prints + website), shown only when filled in ----------
+// ---------- the studio's promo (Order prints + website), shown only when filled in ----------
 // Saved on the event page: event_drops.settings.promo for one event, studios.event_promo for every event that has none of its own
 // (update 41). An event with promo {} shows nothing, even when the studio has one. Links must be https://.
-type Promo = { prints_url: string; prints_price: string; website: string };
+// prints: guests can order prints of their own photos from their photos page (update 42). An older prints_url counts as on.
+type Promo = { prints: boolean; prints_price: string; website: string };
 const httpsUrl = (v: unknown) => { const t = String(v ?? "").trim(); return /^https:\/\/[^\s"'<>]+\.[^\s"'<>]+$/i.test(t) && t.length <= 500 ? t : ""; };
 function cleanPromo(v: unknown): Promo | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
-  const p = { prints_url: httpsUrl(o.prints_url), prints_price: String(o.prints_price ?? "").replace(/\s+/g, " ").trim().slice(0, 40), website: httpsUrl(o.website) };
-  return p.prints_url || p.prints_price || p.website ? p : null;
+  const p = { prints: o.prints === true || !!httpsUrl(o.prints_url), prints_price: String(o.prints_price ?? "").replace(/\s+/g, " ").trim().slice(0, 40), website: httpsUrl(o.website) };
+  return p.prints || p.website ? p : null;
 }
 async function promoFor(d: { settings?: Record<string, unknown> }, studioId: string) {
   if (d.settings?.promo !== undefined && d.settings?.promo !== null) return cleanPromo(d.settings.promo);
   try { const [s] = await get(`studios?id=eq.${studioId}&select=event_promo`); return cleanPromo(s?.event_promo); }
   catch { return null; } // update 41 not run yet: no studio-wide promo
 }
-function promoEmail(p: Promo | null, studio: string, F: string, B: string) {
+function promoEmail(p: Promo | null, studio: string, link: string, F: string, B: string) {
   if (!p) return "";
   const btn = (href: string, label: string, main: boolean) => `<td style="padding:0 10px 10px 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-radius:12px;${main ? "background:#261433" : "border:2px solid #261433"}"><a href="${esc(href)}" target="_blank" style="display:inline-block;padding:13px 22px;font:700 16px/1 ${F};color:${main ? "#FFFFFF" : "#261433"};text-decoration:none;border-radius:12px">${label}</a></td></tr></table></td>`;
-  const prints = p.prints_url || p.prints_price;
-  const buttons = (p.prints_url ? btn(p.prints_url, "Buy prints", true) : "") + (p.website ? btn(p.website, "Visit our website", !p.prints_url) : "");
+  const prints = p.prints;
+  const buttons = (prints ? btn(`${link}?prints=1`, "Order prints", true) : "") + (p.website ? btn(p.website, "Visit our website", !prints) : "");
   return `<tr><td style="padding:20px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:#FFF4DC;border-radius:20px;padding:24px 28px">
 <p style="margin:0 0 6px;font:800 20px/1.25 ${B};color:#261433">${prints ? "Love these? Get them printed." : `More from ${esc(studio)}`}</p>
-<p style="margin:0 0 ${buttons ? 16 : 0}px;font:400 16px/1.55 ${F};color:#261433">${prints ? `${esc(studio)} can print your photos${p.prints_price ? `: <b>${esc(p.prints_price)}</b>` : ""}.` : `See more of ${esc(studio)}'s work.`}</p>
+<p style="margin:0 0 ${buttons ? 16 : 0}px;font:400 16px/1.55 ${F};color:#261433">${prints ? `${esc(studio)} can print your photos${p.prints_price ? `: <b>${esc(p.prints_price)}</b>` : ""}. Pick the ones you want on your photos page.` : `See more of ${esc(studio)}'s work.`}</p>
 ${buttons ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${buttons}</tr></table>` : ""}
 </td></tr></table></td></tr>`;
 }
@@ -187,10 +189,37 @@ function linkEmail(o: { first: string; event: string; studio: string; link: stri
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px"><tr><td style="border-radius:14px;background:#FFB320"><a href="${esc(o.link)}" target="_blank" style="display:inline-block;padding:18px 30px;font:700 19px/1 ${F};color:#261433;text-decoration:none;border-radius:14px">See my photos</a></td></tr></table>
 <p style="margin:0;font:400 16px/1.55 ${F};color:#5E5069">${o.until ? `Available until ${esc(o.until)}. ` : ""}If you took a selfie, it has now been deleted.</p>
 </td></tr>
-${promoEmail(o.promo ?? null, o.studio, F, B)}
+${promoEmail(o.promo ?? null, o.studio, o.link, F, B)}
 <tr><td style="padding:20px 4px 0;font:400 14px/1.6 ${F};color:#5E5069">Sent by ${esc(o.studio)} with Jovita. You're getting this because you asked for your photos at ${esc(o.event)}. If the button doesn't work, copy this link: ${esc(o.link)}</td></tr>
 </table></td></tr></table></body></html>`;
   return { subject: o.again ? `More photos from ${o.event}` : `${o.first}, your photos from ${o.event}`, html };
+}
+
+// The studio hears about a print order: who, how to reach them, which photos and how many
+function orderEmail(o: { studio: string; event: string; name: string; contact: string; channel: string; items: { path: string; name: string; qty: number }[]; prints: number; price: string; note: string; link: string }) {
+  const F = "Figtree,'Segoe UI',Helvetica,Arial,sans-serif", B = "'Bricolage Grotesque','Trebuchet MS',Arial,sans-serif";
+  const rows = o.items.map((x) => `<tr><td style="padding:0 12px 12px 0;width:96px"><img src="${esc(`${MEDIA_URL}/${enc(thumbPath(x.path))}`)}" width="96" alt="" style="display:block;width:96px;border-radius:10px"></td><td style="padding:0 0 12px;font:400 16px/1.5 ${F};color:#261433"><b>${x.qty} ${x.qty === 1 ? "print" : "prints"}</b><br><span style="color:#5E5069">${esc(x.name || "Photo")}</span></td></tr>`).join("");
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#FFFFFF"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
+<tr><td style="border:2px solid #261433;border-radius:20px;padding:28px">
+<p style="margin:0 0 8px;font:700 16px/1.4 ${F};color:#5E5069">${esc(o.event)} · Event Drop</p>
+<h1 style="margin:0 0 14px;font:800 26px/1.2 ${B};color:#261433">New print order from ${esc(o.name)}</h1>
+<p style="margin:0 0 18px;font:400 17px/1.55 ${F};color:#261433">${o.prints} ${o.prints === 1 ? "print" : "prints"} of ${o.items.length} ${o.items.length === 1 ? "photo" : "photos"}. Contact ${esc(o.name)} ${o.channel === "whatsapp" ? "on WhatsApp" : "by email"} at <b>${esc(o.contact)}</b> to arrange payment and delivery.${o.price ? ` Your price shown to guests: ${esc(o.price)}.` : ""}</p>
+${o.note ? `<p style="margin:0 0 18px;padding:14px 16px;background:#FFF4DC;border-radius:12px;font:400 16px/1.5 ${F};color:#261433"><b>Their note:</b> ${esc(o.note)}</p>` : ""}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">${rows}</table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0"><tr><td style="border-radius:14px;background:#FFB320"><a href="${esc(o.link)}" target="_blank" style="display:inline-block;padding:16px 26px;font:700 17px/1 ${F};color:#261433;text-decoration:none;border-radius:14px">See it on the event page</a></td></tr></table>
+</td></tr>
+<tr><td style="padding:16px 4px 0;font:400 13px/1.6 ${F};color:#5E5069">Sent by Jovita because a guest ordered prints from their photos page.</td></tr>
+</table></td></tr></table></body></html>`;
+  return { subject: `Print order: ${o.name}, ${o.event}`, html };
+}
+// The studio's email for orders: their reply address, else the owner's login email
+async function studioEmail(studioId: string) {
+  const [s] = await get(`studios?id=eq.${studioId}&select=reply_email,owner_id`);
+  if (s?.reply_email && /@/.test(s.reply_email)) return String(s.reply_email);
+  if (!s?.owner_id) return "";
+  const r = await fetch(`${SB()}/auth/v1/admin/users/${s.owner_id}`, { headers: svcHeaders() });
+  return r.ok ? String((await r.json())?.email || "") : "";
 }
 
 const fmtDay = (d?: string | null) => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
@@ -401,9 +430,46 @@ Deno.serve(async (req) => {
       const [s] = await get(`studios?id=eq.${d.studio_id}&select=name,logo_path,plan`);
       const base = { first_name: g.first_name, code: g.code, route: g.route, title: d.title, event_date: d.event_date, expires_on: d.expires_on, studio: s?.name || "", logo_path: s?.plan === "free" ? null : s?.logo_path || null, promo: await promoFor(d, d.studio_id) };
       if (expired(d)) return json({ ...base, expired: true, photos: [] });
+      try { (base as Record<string, unknown>).orders = await count(`event_print_orders?guest_id=eq.${g.id}&select=id`); } catch { /* update 42 not run yet */ }
       const links = await get(`event_photo_guests?guest_id=eq.${g.id}&select=photo_id`);
       const photos = links.length ? await get(`event_photos?id=in.${inList(links.map((l: any) => l.photo_id))}&select=id,path,name,width,height,has_thumb&order=created_at.asc`) : [];
       return json({ ...base, photos });
+    }
+
+    if (b.action === "order_prints") {
+      if (!isId(b.guest)) return json({ error: "This link isn't right." }, 404);
+      const [g] = await get(`event_guests?view_token=eq.${b.guest}&select=id,first_name,drop_id,studio_id,channel,email,whatsapp`);
+      if (!g) return json({ error: "This link isn't working any more." }, 404);
+      const [d] = await get(`event_drops?id=eq.${g.drop_id}&select=id,title,expires_on,studio_id,settings`);
+      if (expired(d)) return json({ error: "This photos link has closed." }, 410);
+      const promo = await promoFor(d, d.studio_id);
+      if (!promo?.prints) return json({ error: "Prints can't be ordered for this event." }, 409);
+      const want = new Map<string, number>();
+      for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, 100)) {
+        const qty = Math.floor(Number(it?.qty));
+        if (isId(it?.photo_id) && qty >= 1) want.set(it.photo_id, Math.min(20, qty));
+      }
+      if (!want.size) return json({ error: "Pick at least one photo." }, 400);
+      // Only the guest's own photos
+      const mine = await get(`event_photo_guests?guest_id=eq.${g.id}&photo_id=in.${inList([...want.keys()])}&select=photo_id`);
+      const ok = new Set(mine.map((l: any) => l.photo_id));
+      if (!ok.size) return json({ error: "Pick at least one of your photos." }, 400);
+      if (await count(`event_print_orders?guest_id=eq.${g.id}&created_at=gt.${new Date(Date.now() - 864e5).toISOString()}&select=id`) >= 5) return json({ error: "That's a lot of orders today. Please contact the studio directly." }, 429);
+      const ps = await get(`event_photos?id=in.${inList([...ok])}&select=id,path,name&order=created_at.asc`);
+      const items = ps.map((p: any) => ({ photo_id: p.id, path: p.path, name: p.name || "", qty: want.get(p.id) || 1 }));
+      const prints = items.reduce((n: number, x: any) => n + x.qty, 0);
+      const contact = g.channel === "whatsapp" ? g.whatsapp : g.email;
+      const note = String(b.note || "").replace(/\s+/g, " ").trim().slice(0, 300);
+      await post("event_print_orders", { drop_id: d.id, studio_id: d.studio_id, guest_id: g.id, guest_name: g.first_name, contact: contact || "", channel: g.channel, items, prints, price: promo.prints_price, note }, { Prefer: "return=minimal" });
+      try {
+        const [s] = await get(`studios?id=eq.${d.studio_id}&select=name`);
+        const to = await studioEmail(d.studio_id);
+        if (to) {
+          const m = orderEmail({ studio: s?.name || "", event: d.title, name: g.first_name, contact: contact || "", channel: g.channel, items, prints, price: promo.prints_price, note, link: `${APP_URL}/events/${d.id}` });
+          await mail({ email: to }, m.subject, m.html, "Jovita");
+        }
+      } catch (e) { console.error("order email", why(e)); } // the order is saved and shows on the event page either way
+      return json({ ok: true, prints });
     }
 
     if (b.action === "forget") {

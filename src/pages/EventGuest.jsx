@@ -18,20 +18,68 @@ const fullNumber = (cc, raw) => {
   if (!cc || /^(\+|00)/.test(t)) return t;
   return `+${cc}${t.replace(/\D/g, "").replace(/^0+/, "")}`;
 };
-// The studio's promo box (Buy prints, website), sent by the event-drop function only when filled in. https:// links only.
+// The studio's promo box (Order prints, website), sent by the event-drop function only when filled in. https:// links only.
+// "Order prints" lets the guest pick which of their own photos to print; the studio then contacts them about payment and delivery.
 const safeLink = (v) => (/^https:\/\/[^\s"'<>]+$/i.test(String(v || "")) ? v : "");
-function Promo({ p, studio }) {
-  const prints = safeLink(p?.prints_url), site = safeLink(p?.website), price = String(p?.prints_price || "").slice(0, 40);
-  if (!prints && !price && !site) return null;
-  const hasPrints = !!(prints || price);
+function Promo({ p, studio, onOrder, ordered }) {
+  const prints = !!p?.prints, site = safeLink(p?.website), price = String(p?.prints_price || "").slice(0, 40);
+  if (!prints && !site) return null;
   return (
     <section className="ed-promo" aria-labelledby="ed-promo-h">
-      <h2 id="ed-promo-h">{hasPrints ? "Love these? Get them printed." : `More from ${studio}`}</h2>
-      <p>{hasPrints ? <>{studio} can print your photos{price ? <>: <b>{price}</b></> : null}.</> : `See more of ${studio}'s work.`}</p>
-      {(prints || site) && <div className="ed-promo-act">
-        {prints && <a className="ed-btn" href={prints} target="_blank" rel="noopener noreferrer">Buy prints</a>}
+      <h2 id="ed-promo-h">{prints ? "Love these? Get them printed." : `More from ${studio}`}</h2>
+      <p>{prints ? <>{studio} can print your photos{price ? <>: <b>{price}</b></> : null}. Pick the ones you want and {studio} will contact you about payment and delivery.</> : `See more of ${studio}'s work.`}</p>
+      {prints && ordered > 0 && <p className="ed-promo-sent">You've sent {ordered === 1 ? "a print order" : `${ordered} print orders`}. {studio} will be in touch.</p>}
+      <div className="ed-promo-act">
+        {prints && <button type="button" className="ed-btn" onClick={onOrder}>{ordered > 0 ? "Order more prints" : "Order prints"}</button>}
         {site && <a className={`ed-btn${prints ? " ed-btn-2" : ""}`} href={site} target="_blank" rel="noopener noreferrer">Visit our website</a>}
-      </div>}
+      </div>
+    </section>
+  );
+}
+
+// Picking photos to print: tap a photo to add it, then choose how many of each
+function PrintOrder({ photos, d, token, onClose, onSent }) {
+  const [qty, setQty] = useState({}); // photo id → number of prints
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const box = useRef(null);
+  useEffect(() => { box.current?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }); }, []);
+  const set = (id, n) => setQty((q) => { const v = { ...q }; if (n > 0) v[id] = Math.min(20, n); else delete v[id]; return v; });
+  const total = Object.values(qty).reduce((a, b) => a + b, 0);
+  const picked = Object.keys(qty).length;
+  const send = async () => {
+    if (!total) return setProblem("Tap the photos you'd like printed.");
+    setBusy(true); setProblem("");
+    try {
+      await callDrop("order_prints", { guest: token, items: Object.entries(qty).map(([photo_id, n]) => ({ photo_id, qty: n })), note });
+      onSent(total);
+    } catch (e) { setProblem(e.message); setBusy(false); }
+  };
+  const price = String(d.promo?.prints_price || "").slice(0, 40);
+  return (
+    <section className="ed-order" ref={box} aria-labelledby="ed-order-h">
+      <h2 id="ed-order-h">Which photos would you like printed?</h2>
+      <p className="ed-quiet">Tap a photo to add it, then choose how many.{price ? <> {d.studio}: <b>{price}</b>.</> : null}</p>
+      <div className="ed-order-grid">{photos.map((x, i) => { const n = qty[x.id] || 0; return (
+        <div key={x.id} className={`ed-order-item${n ? " on" : ""}`}>
+          <button type="button" className="ed-order-pic" aria-pressed={!!n} aria-label={n ? `Photo ${i + 1}: ${n} ${n === 1 ? "print" : "prints"}. Tap to remove` : `Add photo ${i + 1}`} onClick={() => set(x.id, n ? 0 : 1)}>
+            <img src={thumbUrl(x.path)} alt="" loading="lazy" onError={(e) => { if (!e.currentTarget.dataset.full) { e.currentTarget.dataset.full = 1; e.currentTarget.src = mediaUrl(x.path); } }} />
+            {n > 0 && <span className="ed-order-tick" aria-hidden="true">✓</span>}
+          </button>
+          {n > 0 && <div className="ed-order-qty">
+            <button type="button" aria-label={`One fewer of photo ${i + 1}`} onClick={() => set(x.id, n - 1)}>−</button>
+            <b aria-live="polite">{n}</b>
+            <button type="button" aria-label={`One more of photo ${i + 1}`} disabled={n >= 20} onClick={() => set(x.id, n + 1)}>+</button>
+          </div>}
+        </div>); })}</div>
+      <label className="ed-order-note">Sizes, or anything else for {d.studio} <span>(optional)</span>
+        <textarea rows={3} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. two 8x10 and one A4" />
+      </label>
+      {problem && <p className="ed-problem" role="alert">{problem}</p>}
+      <button type="button" className="ed-btn" disabled={busy} onClick={send}>{busy ? "Sending…" : total ? `Send print order · ${total} ${total === 1 ? "print" : "prints"}${picked > 1 ? ` of ${picked} photos` : ""}` : "Send print order"}</button>
+      <p className="ed-quiet">Nothing to pay now. {d.studio} will contact you to arrange payment and delivery.</p>
+      <button type="button" className="ed-link" onClick={onClose}>Not now</button>
     </section>
   );
 }
@@ -316,6 +364,9 @@ export function EventMine() {
   const [files, setFiles] = useState({}); // photo id → File, fetched ahead so Save works on the first tap
   const [again, setAgain] = useState(null); // files ready, but the phone wants one more tap
   const [saveErr, setSaveErr] = useState("");
+  const [qs] = useSearchParams();
+  const [ordering, setOrdering] = useState(qs.get("prints") === "1"); // the email's "Order prints" button opens this straight away
+  const [sent, setSent] = useState(0); // prints in the order just sent
   useEffect(() => { callDrop("mine", { guest: token }).then(setD).catch((e) => setErr(e.message)); }, [token]);
   useEffect(() => {
     if (!d?.photos?.length || d.expired) return;
@@ -375,7 +426,10 @@ export function EventMine() {
             {photos.length > 1 && !again && <button type="button" className="ed-btn ed-btn-2" disabled={!!saving} onClick={saveOne}>{saving === "one" ? "Getting your photo…" : "Save just this one"}</button>}
             {saveErr ? <p className="ed-quiet" role="alert">{saveErr}</p>
               : <p className="ed-quiet">On iPhone, choose <b>Save {photos.length > 1 ? "Images" : "Image"}</b> to put {photos.length > 1 ? "them" : "it"} in your Photos.</p>}
-            <Promo p={d.promo} studio={d.studio} />
+            {sent > 0 && <div className="ed-order-done" role="status"><Jo mood="paid" size={72} /><p><b>Print order sent.</b> {sent} {sent === 1 ? "print" : "prints"}. {d.studio} will contact you to arrange payment and delivery.</p></div>}
+            {ordering && d.promo?.prints
+                ? <PrintOrder photos={photos} d={d} token={token} onClose={() => setOrdering(false)} onSent={(n) => { setSent(n); setOrdering(false); setD((v) => ({ ...v, orders: (v.orders || 0) + 1 })); }} />
+                : <Promo p={d.promo} studio={d.studio} ordered={sent ? 0 : d.orders || 0} onOrder={() => { setSent(0); setOrdering(true); }} />}
           </>}
         <div className="ed-bottom">
           {forget === 1

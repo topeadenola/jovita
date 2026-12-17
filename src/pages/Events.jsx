@@ -358,11 +358,11 @@ function LogoOnPhotos({ drop, onSaved }) {
   );
 }
 
-// The studio's promo: a "Buy prints" button (link and/or price) and a website link, in a box at the bottom of the
-// delivery email and the guest's photos page (both built by the event-drop function). Shown only when filled in.
+// The studio's promo: "Order prints" (guests pick which of their own photos to print, update 42) and a website link, in a box
+// at the bottom of the delivery email and the guest's photos page (both built by the event-drop function). Shown only when on.
 // Saved in event_drops.settings.promo for this event; "Use this for all my events" also saves it in studios.event_promo
 // (update 41), which events without their own promo use. Links are https:// only.
-const PROMO_EMPTY = { prints_url: "", prints_price: "", website: "" };
+const PROMO_EMPTY = { prints: false, prints_price: "", website: "" };
 const jovitaSite = (studio) => (studio?.custom_domain && studio.custom_domain_status === "active" ? `https://${studio.custom_domain}` : studio?.slug ? `https://${studio.slug}.getjovita.com` : "");
 // "" stays "", a bare address gets https://, anything else (http://, javascript:, …) is refused
 function httpsOnly(v) {
@@ -371,7 +371,8 @@ function httpsOnly(v) {
   const url = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t.replace(/^\/+/, "")}`;
   return /^https:\/\/[^\s"'<>]+\.[^\s"'<>]+$/i.test(url) && url.length <= 500 ? { ok: true, url } : { ok: false, url: t };
 }
-const promoFilled = (p) => !!(p && (p.prints_url || p.prints_price || p.website));
+const promoPrints = (p) => !!(p && (p.prints === true || p.prints_url)); // an older "Buy prints" link counts as on
+const promoFilled = (p) => !!(p && (promoPrints(p) || p.website));
 function PromoCard({ drop, onSaved }) {
   const { studio, updateStudio } = useData();
   const toast = useToast();
@@ -379,7 +380,7 @@ function PromoCard({ drop, onSaved }) {
   const shared = studio.event_promo && typeof studio.event_promo === "object" ? studio.event_promo : null;
   const now = own ?? shared; // what guests get today
   const live = promoFilled(now);
-  const startVals = () => ({ ...PROMO_EMPTY, ...(now || { website: jovitaSite(studio) }) });
+  const startVals = () => { const v = { ...PROMO_EMPTY, ...(now || { website: jovitaSite(studio) }) }; return { prints: promoPrints(v), prints_price: v.prints_price || "", website: v.website || "" }; };
   const [f, setF] = useState(startVals);
   const [all, setAll] = useState(own === undefined && !!shared);
   const [bad, setBad] = useState({});
@@ -398,11 +399,11 @@ function PromoCard({ drop, onSaved }) {
   };
   const save = async (e) => {
     e?.preventDefault();
-    const pu = httpsOnly(f.prints_url), ws = httpsOnly(f.website);
-    const errs = { prints_url: pu.ok ? "" : tx("Use a link that starts with https://"), website: ws.ok ? "" : tx("Use a link that starts with https://") };
+    const ws = httpsOnly(f.website);
+    const errs = { website: ws.ok ? "" : tx("Use a link that starts with https://") };
     setBad(errs);
-    if (errs.prints_url || errs.website) return;
-    const promo = { prints_url: pu.url, prints_price: String(f.prints_price || "").replace(/\s+/g, " ").trim().slice(0, 40), website: ws.url };
+    if (errs.website) return;
+    const promo = { prints: !!f.prints, prints_price: f.prints ? String(f.prints_price || "").replace(/\s+/g, " ").trim().slice(0, 40) : "", website: ws.url };
     setF(promo);
     setBusy("save");
     try {
@@ -422,17 +423,14 @@ function PromoCard({ drop, onSaved }) {
     <form className="card evx-promo" onSubmit={save} noValidate>
       <h2 className="h-m" style={{ fontSize: 20 }}>{tx("Promote your studio")}</h2>
       <p className="sub" style={{ fontSize: 14 }}>{live
-        ? (own === undefined ? tx("Guests see your prints and website at the bottom of their email and photos page. This comes from your settings for all events.") : tx("Guests see your prints and website at the bottom of their email and photos page."))
-        : tx("Add a Buy prints button and your website to the bottom of the guests' email and photos page. Leave it empty and guests see nothing extra.")}</p>
-      <div className="field evx-promo-f">
-        <label htmlFor="pr-url">{tx("Buy prints link")}</label>
-        <input id="pr-url" type="url" inputMode="url" placeholder="https://" value={f.prints_url} onChange={set("prints_url")} aria-invalid={!!bad.prints_url} aria-describedby={bad.prints_url ? "pr-url-err" : undefined} />
-        {bad.prints_url && <p className="evx-promo-err" id="pr-url-err" role="alert">{bad.prints_url}</p>}
-      </div>
-      <div className="field evx-promo-f">
+        ? (own === undefined ? tx("Guests see this at the bottom of their email and photos page. It comes from your settings for all events.") : tx("Guests see this at the bottom of their email and photos page."))
+        : tx("Let guests order prints of their own photos, and show your website, at the bottom of their email and photos page. Leave it off and guests see nothing extra.")}</p>
+      <label className="evx-promo-all"><input type="checkbox" checked={!!f.prints} onChange={(e) => setF((v) => ({ ...v, prints: e.target.checked }))} /> {tx("Guests can order prints of their photos")}</label>
+      {f.prints && <p className="sub" style={{ fontSize: 13, margin: 0 }}>{tx("They pick which photos and how many. You get an email and the order shows on this page. You contact them to take payment and deliver.")}</p>}
+      {f.prints && <div className="field evx-promo-f">
         <label htmlFor="pr-price">{tx("Print price")} <span className="sub">{tx("(optional)")}</span></label>
         <input id="pr-price" type="text" maxLength={40} placeholder={tx("e.g. from ₦5,000 a print")} value={f.prints_price} onChange={set("prints_price")} />
-      </div>
+      </div>}
       <div className="field evx-promo-f">
         <label htmlFor="pr-site">{tx("Your website")}</label>
         <input id="pr-site" type="url" inputMode="url" placeholder="https://" value={f.website} onChange={set("website")} aria-invalid={!!bad.website} aria-describedby={bad.website ? "pr-site-err" : undefined} />
@@ -445,6 +443,47 @@ function PromoCard({ drop, onSaved }) {
         {live && <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={hide}>{busy === "hide" ? tx("Removing…") : tx("Remove from this event")}</button>}
       </div>
     </form>
+  );
+}
+
+// Print orders guests sent from their photos page (update 42). The studio contacts them about payment and delivery.
+const waChat = (n) => `https://wa.me/${String(n || "").replace(/\D/g, "")}`;
+function PrintOrders({ drop }) {
+  const toast = useToast();
+  const [list, setList] = useState(null); // null: loading or update 42 not run
+  const [showDone, setShowDone] = useState(false);
+  const load = useCallback(() => {
+    supabase.from("event_print_orders").select("*").eq("drop_id", drop.id).order("created_at", { ascending: false }).then(({ data, error }) => setList(error ? null : data || []));
+  }, [drop.id]);
+  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
+  if (!list || !list.length) return null;
+  const open = list.filter((o) => o.status !== "done");
+  const shown = showDone ? list : open;
+  const mark = async (o, done) => {
+    const { error } = await supabase.from("event_print_orders").update({ status: done ? "done" : "new", done_at: done ? new Date().toISOString() : null }).eq("id", o.id);
+    if (error) toast(nice(error)); else load();
+  };
+  return (
+    <div className="card evx-orders">
+      <h2 className="h-m" style={{ fontSize: 20 }}>{tx("Print orders")}{open.length ? ` · ${open.length}` : ""}</h2>
+      <p className="sub" style={{ fontSize: 14 }}>{tx("Guests picked these from their photos. Contact them to take payment and arrange delivery, then mark the order done.")}</p>
+      {!shown.length && <p className="sub" style={{ fontSize: 14 }}>{tx("All orders are done.")}</p>}
+      {shown.map((o) => (
+        <div key={o.id} className={`evx-order${o.status === "done" ? " done" : ""}`}>
+          <div className="evx-order-head"><b>{o.guest_name || tx("Guest")} · {tx("{n} prints", { n: o.prints })}</b><span className="sub" style={{ fontSize: 12 }}>{ftime(o.created_at)}</span></div>
+          <div>{o.channel === "whatsapp"
+            ? <a href={waChat(o.contact)} target="_blank" rel="noopener noreferrer">{tx("WhatsApp")} {o.contact}</a>
+            : <a href={`mailto:${o.contact}`}>{o.contact}</a>}</div>
+          <div className="evx-order-pics">{(o.items || []).map((x) => (
+            <a key={x.photo_id} className="evx-order-pic" href={mediaUrl(x.path)} target="_blank" rel="noopener noreferrer" title={x.name || ""}>
+              <img src={thumbUrl(x.path)} alt={x.name || tx("Photo")} loading="lazy" onError={(e) => { if (!e.currentTarget.dataset.full) { e.currentTarget.dataset.full = 1; e.currentTarget.src = mediaUrl(x.path); } }} />
+              <b>×{x.qty}</b>
+            </a>))}</div>
+          {o.note && <p className="evx-order-note">{o.note}</p>}
+          <div><button type="button" className="btn btn-secondary btn-sm" onClick={() => mark(o, o.status !== "done")}>{o.status === "done" ? tx("Not done yet") : tx("Mark done")}</button></div>
+        </div>))}
+      {list.length > open.length && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowDone((v) => !v)}>{showDone ? tx("Hide done orders") : tx("Show done orders ({n})", { n: list.length - open.length })}</button>}
+    </div>
   );
 }
 
@@ -738,6 +777,7 @@ export function EventPage() {
             <button type="button" className="btn btn-primary" disabled={!photos.length && !drop.gallery_id} onClick={() => (drop.gallery_id ? setOpenGallery(drop.gallery_id) : setGal(true))}>{drop.gallery_id ? tx("Open the gallery") : tx("Turn into gallery")}</button>
             {drop.gallery_id && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGal(true)}>{tx("Copy again into a new gallery")}</button>}
           </div>
+          <PrintOrders drop={drop} />
           <QrCard drop={drop} studio={studio} />
           <LogoOnPhotos key={drop.id} drop={drop} onSaved={load} />
           <PromoCard key={`promo-${drop.id}`} drop={drop} onSaved={load} />
