@@ -20,6 +20,8 @@ import {
   STUDIO_ONLY, editorInviteLink, stillRunning, studioOk,
 } from "../lib/eventDrop";
 import { studioBase } from "../lib/links";
+import { WM_DEFAULT, WM_POS } from "../lib/watermark"; // gallery watermark defaults and spot names, read only
+import { burnMark, loadMark, logoUrl, markSrc, tileStyle, wmActive, wmAlpha, wmSize, wmXY } from "../lib/eventLogo";
 import "../eventdrop.css";
 
 const NEED_SQL = "Event Drop needs update 40 in Supabase first (supabase/RUN-UPDATE-40.sql).";
@@ -273,6 +275,214 @@ function Settings({ drop, onSaved }) {
   );
 }
 
+// The event's logo or watermark, put into every photo as it's dropped (see burnMark in lib/watermark.js).
+// Everything about it lives on the event page: a card in the sidebar, and the editor it opens (upload or pick the logo,
+// drag it to its spot on the preview, size and strength). Saved in event_drops.settings.watermark, so invited editors'
+// laptops use it too. The logo file lives in studio-assets (the studio's own logo, or one uploaded for this event:
+// <studio>/event-logo-<event>-<time>.<ext>).
+const isEventLogo = (path) => /\/event-logo-/.test(path || "");
+const POS_NAME = Object.fromEntries(WM_POS);
+const wmSummary = (wm) => {
+  if (!wmActive(wm)) return tx("Off. Photos go out as you drop them.");
+  const what = wm.kind === "logo" ? (isEventLogo(wm.logo_path) ? tx("This event's logo") : tx("Your studio logo")) : `“${wm.text}”`;
+  const where = wm.pos === "custom" ? tx("your own spot") : tx(POS_NAME[wm.pos] || "Bottom right").toLowerCase();
+  return tx("{what}, {where}, {size}% wide", { what, where, size: wm.size });
+};
+
+// The preview photo with the logo on it. With onMove, the logo can be dragged (or the photo tapped) to place it,
+// and moved with the arrow keys. Sizes and spots are in % of the photo, so they work the same on every photo size.
+function LogoStage({ wm, studioName, ratio = 1.5, photo, onMove }) {
+  const box = useRef(null);
+  const [logoRatio, setLogoRatio] = useState(0.4); // logo height ÷ width, read when the picture loads
+  const [dragging, setDragging] = useState(false);
+  const grab = useRef(null);
+  const tile = wm.pos === "tile";
+  const src = markSrc(wm, studioName);
+  const size = wmSize(wm);
+  const hPct = size * logoRatio * ratio; // logo height in % of the photo's height
+  const [x, y] = wmXY(wm);
+  const place = (cx, cy) => {
+    const r = box.current.getBoundingClientRect();
+    const lw = (r.width * size) / 100, lh = lw * logoRatio;
+    const nx = r.width - lw > 0 ? (cx - r.left - grab.current.dx) / (r.width - lw) : 0.5;
+    const ny = r.height - lh > 0 ? (cy - r.top - grab.current.dy) / (r.height - lh) : 0.5;
+    onMove(Math.min(1, Math.max(0, nx)), Math.min(1, Math.max(0, ny)));
+  };
+  const down = (e) => {
+    if (!onMove || tile || e.button > 0) return;
+    e.preventDefault();
+    const r = box.current.getBoundingClientRect();
+    const lw = (r.width * size) / 100, lh = lw * logoRatio;
+    const onLogo = e.target.closest?.(".evx-stage-logo");
+    // Grabbing the logo keeps it under the finger where it was held; tapping elsewhere centres it there
+    grab.current = onLogo ? { dx: e.clientX - r.left - (r.width - lw) * x, dy: e.clientY - r.top - (r.height - lh) * y } : { dx: lw / 2, dy: lh / 2 };
+    box.current.setPointerCapture?.(e.pointerId);
+    setDragging(true);
+    place(e.clientX, e.clientY);
+  };
+  const move = (e) => { if (dragging) place(e.clientX, e.clientY); };
+  const up = () => setDragging(false);
+  const key = (e) => {
+    const step = e.shiftKey ? 0.05 : 0.01;
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    onMove(Math.min(1, Math.max(0, x + d[0])), Math.min(1, Math.max(0, y + d[1])));
+  };
+  return (
+    <div ref={box} className={`evx-stage${onMove && !tile ? " live" : ""}${dragging ? " dragging" : ""}`} style={{ aspectRatio: String(ratio) }}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      {photo ? <img className="evx-stage-photo" src={photo} alt="" draggable={false} /> : <span className={`evx-stage-photo evx-wm-blank${ratio < 1 ? " tall" : ""}`} />}
+      {tile ? <span className="evx-stage-tile" style={tileStyle(wm, studioName) || undefined} />
+        : <img className="evx-stage-logo" src={src} alt="" draggable={false} tabIndex={onMove ? 0 : -1} role={onMove ? "button" : undefined}
+          aria-label={onMove ? tx("Logo. Drag it to move it, or use the arrow keys (Shift for bigger steps).") : undefined} onKeyDown={onMove ? key : undefined}
+          onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setLogoRatio(i.naturalHeight / i.naturalWidth); }}
+          style={{ width: `${size}%`, left: `calc((100% - ${size}%) * ${x})`, top: `calc((100% - ${hPct}%) * ${y})`, opacity: wmAlpha(wm) }} />}
+    </div>
+  );
+}
+
+function LogoOnPhotos({ drop, onSaved }) {
+  const { studio } = useData();
+  const [open, setOpen] = useState(() => new URLSearchParams(location.search).get("logo") === "1");
+  const wm = { ...WM_DEFAULT, ...(settingsOf(drop).watermark || {}) };
+  const on = wmActive(wm);
+  return (
+    <div className="card evx-wm" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <h2 className="h-m" style={{ fontSize: 20 }}>{tx("Your logo on the photos")}</h2>
+      {on ? <LogoStage wm={wm} studioName={studio.name} /> : null}
+      <p className="sub" style={{ fontSize: 14 }}>{on ? wmSummary(wm) : tx("Put your logo, the event's own logo, or a line of text on every photo guests get. You choose exactly where it sits and how big it is.")}</p>
+      <button type="button" className={`btn ${on ? "btn-secondary" : "btn-primary"} btn-sm`} onClick={() => setOpen(true)}><Icon name="image" />{on ? tx("Change logo or spot") : tx("Add your logo")}</button>
+      {open && <LogoEditor drop={drop} start={wm} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onSaved(); }} />}
+    </div>
+  );
+}
+
+function LogoEditor({ drop, start, onClose, onSaved }) {
+  const { studio } = useData();
+  const toast = useToast();
+  const [wm, setWmState] = useState(start);
+  const [busy, setBusy] = useState("");
+  const [shape, setShape] = useState("landscape");
+  const [trial, setTrial] = useState(null); // { url, ratio }: one of the photographer's own photos, only on this laptop, never uploaded
+  const input = useRef(null), trialInput = useRef(null);
+  const fresh = useRef([]); // logos uploaded while this is open: removed again if they don't get saved
+  useEffect(() => () => { if (trial?.url) URL.revokeObjectURL(trial.url); }, [trial]);
+  const saved = Array.isArray(studio.watermarks) ? studio.watermarks : [];
+  const setWm = (patch) => setWmState((old) => ({ ...old, ...patch }));
+  const on = wmActive(wm);
+
+  const upload = async (file) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) return toast(tx("Use a PNG, JPG, WebP or SVG file."));
+    if (file.size > 5 * 1024 * 1024) return toast(tx("Logos can be up to 5 MB."));
+    setBusy("logo");
+    try {
+      const ext = file.type === "image/svg+xml" ? "svg" : file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
+      const path = `${studio.id}/event-logo-${drop.id}-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("studio-assets").upload(path, file, { contentType: file.type, cacheControl: "31536000" });
+      if (error) throw error;
+      fresh.current.push(path);
+      setWm({ kind: "logo", logo_path: path });
+    } catch (e) { toast(tx("Couldn't upload the logo: {err}", { err: e.message })); } finally { setBusy(""); }
+  };
+  const tryPhoto = async (file) => {
+    if (!file || !isPhoto(file)) return file && toast(tx("Only JPEG, PNG or WebP photos, please."));
+    try {
+      const bmp = await createImageBitmap(file);
+      const r = bmp.width / bmp.height; bmp.close?.();
+      setTrial({ url: URL.createObjectURL(file), ratio: r });
+    } catch { toast(tx("Couldn't open that photo.")); }
+  };
+  const pick = (k) => {
+    if (k === "logo") {
+      if (wm.logo_path) return setWm({ kind: "logo" });
+      if (studio.logo_path) return setWm({ kind: "logo", logo_path: studio.logo_path });
+      setWm({ kind: "logo" }); return input.current?.click();
+    }
+    setWm({ kind: k, ...(k === "text" && !wm.text ? { text: `© ${studio.name || ""}`.trim() } : {}) });
+  };
+  const cancel = () => {
+    if (fresh.current.length) supabase.storage.from("studio-assets").remove(fresh.current).catch(() => {});
+    onClose();
+  };
+  const save = async (e) => {
+    e?.preventDefault();
+    if (wm.kind === "logo" && !wm.logo_path) return toast(tx("Upload a logo first, or choose Text or None."));
+    setBusy("save");
+    const next = { ...wm, ...(wm.pos === "custom" ? { x: +wmXY(wm)[0].toFixed(4), y: +wmXY(wm)[1].toFixed(4) } : {}) };
+    // On top of the latest settings, so nothing else on the event is overwritten
+    const { data: cur } = await supabase.from("event_drops").select("settings").eq("id", drop.id).maybeSingle();
+    const { error } = await supabase.from("event_drops").update({ settings: { ...(cur?.settings || drop.settings || {}), watermark: next }, updated_at: new Date().toISOString() }).eq("id", drop.id);
+    setBusy("");
+    if (error) return toast(nice(error));
+    // Tidy up event logos that are no longer used (never the studio's own logo)
+    const keep = next.kind === "logo" ? next.logo_path : "";
+    const gone = [...fresh.current, start.logo_path].filter((p) => isEventLogo(p) && p !== keep);
+    if (gone.length) supabase.storage.from("studio-assets").remove([...new Set(gone)]).catch(() => {});
+    fresh.current = [];
+    toast(wmActive(next) ? tx("Saved. Every photo you drop from now on gets it.") : tx("Saved. Photos go out without a logo."), true);
+    onSaved();
+  };
+  const ratio = trial ? trial.ratio : shape === "portrait" ? 2 / 3 : 1.5;
+  return (
+    <Modal label={tx("Your logo on the photos")} onClose={cancel} wide>
+      <form className="evx-logo-ed" onSubmit={save}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}><h2 className="h-l">{tx("Your logo on the photos")}</h2><CloseBtn onClick={cancel} /></div>
+        <div className="evx-logo-cols">
+          <div className="evx-logo-left">
+            {on ? <LogoStage wm={wm} studioName={studio.name} ratio={ratio} photo={trial?.url} onMove={(x, y) => setWm({ pos: "custom", x, y })} />
+              : <div className="evx-stage evx-stage-empty" style={{ aspectRatio: String(ratio) }}><span className={`evx-stage-photo evx-wm-blank${ratio < 1 ? " tall" : ""}`} /><b>{wm.kind === "logo" ? tx("Upload your logo to place it") : tx("Choose Logo or Text to place it")}</b></div>}
+            <p className="sub" style={{ fontSize: 13 }}>{wm.pos === "tile" ? tx("Repeated across the whole photo.") : tx("Drag the logo to exactly where you want it. It lands in the same spot on every photo, wide or tall.")}</p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <div className="seg" role="group" aria-label={tx("Preview shape")}>
+                {[["landscape", "Wide photo"], ["portrait", "Tall photo"]].map(([k, l]) => <button key={k} type="button" aria-pressed={!trial && shape === k} onClick={() => { setTrial(null); setShape(k); }}>{tx(l)}</button>)}
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => trialInput.current?.click()}><Icon name="image" />{trial ? tx("Try another photo") : tx("Try it on one of your photos")}</button>
+              <input ref={trialInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { tryPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            </div>
+            {trial && <p className="sub" style={{ fontSize: 12 }}>{tx("Only shown here on this laptop. It isn't uploaded.")}</p>}
+          </div>
+          <div className="evx-logo-right">
+            <div className="seg" role="group" aria-label={tx("Logo on the photos")}>
+              {[["none", "None"], ["logo", "Logo"], ["text", "Text"]].map(([k, l]) => <button key={k} type="button" aria-pressed={wm.kind === k} onClick={() => pick(k)}>{tx(l)}</button>)}
+            </div>
+            {wm.kind === "logo" && (
+              <div className="evx-wm-logo">
+                <span className="evx-wm-chip">{wm.logo_path ? <img src={logoUrl(wm.logo_path)} alt="" /> : <Icon name="image" />}</span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 }}>
+                  <b style={{ fontSize: 14 }}>{!wm.logo_path ? tx("No logo yet") : isEventLogo(wm.logo_path) ? tx("This event's logo") : tx("Your studio logo")}</b>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={busy === "logo"} onClick={() => input.current?.click()}><Icon name="image" />{busy === "logo" ? tx("Uploading…") : wm.logo_path ? tx("Upload a different logo") : tx("Upload a logo")}</button>
+                    {studio.logo_path && wm.logo_path !== studio.logo_path && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWm({ logo_path: studio.logo_path })}>{tx("Use my studio logo")}</button>}
+                  </div>
+                </div>
+              </div>)}
+            {wm.kind === "logo" && <p className="sub" style={{ fontSize: 12, marginTop: -6 }}>{tx("PNG with a clear (transparent) background works best. PNG, JPG, WebP or SVG, up to 5 MB.")}</p>}
+            <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+            {wm.kind === "text" && <div className="field"><label htmlFor="evx-wm-text">{tx("Text")}</label><input id="evx-wm-text" value={wm.text} maxLength={60} onChange={(e) => setWm({ text: e.target.value })} /></div>}
+            {wm.kind !== "none" && <>
+              <div className="field"><label>{tx("Quick spots")}</label>
+                <div className="wm-pos">{WM_POS.map(([k, l]) => <button key={k} type="button" aria-pressed={wm.pos === k} onClick={() => setWm({ pos: k })}>{tx(l)}</button>)}</div>
+                {wm.pos === "custom" && <span className="help">{tx("Your own spot. Pick a quick spot to snap back.")}</span>}
+                {wm.pos === "tile" && <span className="help">{tx("Repeating it across the photo covers faces too, so face matching may miss some guests. A corner is safest.")}</span>}</div>
+              <div className="field"><label htmlFor="evx-wm-size">{tx("Size (% of the photo's width)")}</label><div className="wm-range"><input id="evx-wm-size" type="range" min="5" max="60" value={wm.size} onChange={(e) => setWm({ size: Number(e.target.value) })} /><b>{wm.size}%</b></div></div>
+              <div className="field"><label htmlFor="evx-wm-op">{tx("Strength")}</label><div className="wm-range"><input id="evx-wm-op" type="range" min="10" max="90" value={wm.opacity} onChange={(e) => setWm({ opacity: Number(e.target.value) })} /><b>{wm.opacity}%</b></div></div>
+            </>}
+            {saved.length > 0 && <div className="field"><label htmlFor="evx-wm-saved">{tx("Your saved gallery designs")}</label>
+              <select id="evx-wm-saved" value="" onChange={(e) => { const x = saved.find((y) => y.id === e.target.value); if (x) { const { id: _i, name: _n, ...rest } = x; setWm(rest); } }}><option value="">{tx("Use a saved design…")}</option>{saved.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>}
+          </div>
+        </div>
+        <p className="sub" style={{ fontSize: 13 }}>{tx("Goes into every photo you and your editors drop after you save. Guests see it, save it and share it with the photo. Photos already dropped stay as they are.")}</p>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+          <button type="button" className="btn btn-ghost" onClick={cancel}>{tx("Cancel")}</button>
+          <button className="btn btn-primary" disabled={!!busy}>{busy === "save" ? tx("Saving…") : tx("Save")}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function ToGallery({ drop, total, onClose, onDone }) {
   const { clients, insert, studio } = useData();
   const toast = useToast();
@@ -318,6 +528,7 @@ function ToGallery({ drop, total, onClose, onDone }) {
           <div className="field"><label htmlFor="tg-e">{tx("Client email")}</label><input id="tg-e" type="email" value={nc.email} onChange={(e) => setNc({ ...nc, email: e.target.value })} placeholder={tx("Optional")} disabled={!!prog} /></div>
         </div>}
         {prog && <div><div className="evx-bar"><i style={{ width: `${Math.round((prog.done / Math.max(1, total)) * 100)}%` }} /></div><p className="sub" style={{ fontSize: 13, marginTop: 6 }}>{tx("Copying {a} of {b}…", { a: prog.done, b: total })}</p></div>}
+        {wmActive(settingsOf(drop).watermark) && <p className="sub" style={{ fontSize: 13 }}>{tx("Photos dropped with your logo keep it in the gallery too.")}</p>}
         <p className="sub" style={{ fontSize: 13 }}>{tx("Uses storage on your {plan} plan, like any gallery.", { plan: studio.plan || "free" })}</p>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>{!prog && <button type="button" className="btn btn-ghost" data-dismiss onClick={onClose}>{tx("Cancel")}</button>}<button className="btn btn-primary" disabled={!!prog || !total}>{prog ? tx("Copying…") : tx("Make the gallery")}</button></div>
       </form>
@@ -371,13 +582,16 @@ export function EventPage() {
   };
   const doDelete = async () => {
     setBusy("del");
-    try { await callDrop("delete_drop", { drop_id: drop.id }); toast(tx("Event deleted"), true); nav("/events"); }
+    // The event's own logo (not the studio logo) goes with it
+    const evLogo = settingsOf(drop).watermark?.logo_path;
+    const dropLogo = () => { if (isEventLogo(evLogo)) supabase.storage.from("studio-assets").remove([evLogo]).catch(() => {}); };
+    try { await callDrop("delete_drop", { drop_id: drop.id }); dropLogo(); toast(tx("Event deleted"), true); nav("/events"); }
     catch (e) {
       // Without the function: delete the rows and files from here (face data is cleared by the server's 24-hour backstop)
       if (/isn't deployed/.test(e.message)) {
         mediaRemove(photos.flatMap((p) => [p.path, thumbPath(p.path)]));
         const { error } = await supabase.from("event_drops").delete().eq("id", drop.id);
-        if (!error) { toast(tx("Event deleted"), true); return nav("/events"); }
+        if (!error) { dropLogo(); toast(tx("Event deleted"), true); return nav("/events"); }
       }
       toast(e.message); setBusy("");
     }
@@ -435,6 +649,7 @@ export function EventPage() {
             {drop.gallery_id && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGal(true)}>{tx("Copy again into a new gallery")}</button>}
           </div>
           <QrCard drop={drop} studio={studio} />
+          <LogoOnPhotos key={drop.id} drop={drop} onSaved={load} />
           <Editors drop={drop} />
           <Settings drop={drop} onSaved={load} />
           <div className="evx-tip"><Jo mood="hello" size={44} /><div><b>{tx("Test it first")}</b><br />{tx("Scan the selfie QR with your own phone, sign up with your email, then drop a photo of yourself on the drop page. Your link should arrive a couple of minutes later.")}</div></div>
@@ -511,15 +726,28 @@ export function DropPage() {
     const files = raw.filter(isPhoto);
     if (raw.length && !files.length) return toast(tx("Only JPEG, PNG or WebP photos, please."));
     if (raw.length > files.length) toast(tx("{n} files skipped (only JPEG, PNG or WebP).", { n: raw.length - files.length }));
+    // The event's logo goes into every photo before it leaves this laptop. If it can't be loaded, nothing uploads
+    // (better than photos going out without it).
+    let mark = null;
+    const wmSet = settingsOf(drop).watermark;
+    if (files.length && wmActive(wmSet)) {
+      try { mark = await loadMark(wmSet, s.editor ? "" : studio.name); }
+      catch (e) { return toast(tx("Nothing uploaded: {e}", { e: e.message })); }
+    }
     const rows = files.map((f) => ({ key: f.name + f.size + Math.random(), name: f.name, size: f.size, url: URL.createObjectURL(f), pct: 0, state: "wait", result: "" }));
     setBatch((b) => [...b, ...rows]);
     const set = (i, patch) => setBatch((b) => b.map((x) => (x.key === rows[i].key ? { ...x, ...patch } : x)));
     let next = 0;
     const worker = async () => {
       while (next < files.length) {
-        const i = next++, f = files[i];
-        set(i, { state: "up" });
+        const i = next++;
+        let f = files[i];
+        set(i, { state: mark ? "logo" : "up" });
         try {
+          if (mark) {
+            try { f = await burnMark(f, mark); } catch (e) { throw new Error(tx("couldn't add the logo ({e})", { e: e.message })); }
+            set(i, { state: "up" });
+          }
           const ext = (f.name.split(".").pop() || "jpg").toLowerCase();
           const t = await makeThumb(f);
           const prog = (n) => set(i, { pct: Math.round((n / f.size) * 95) });
@@ -679,7 +907,7 @@ export function DropPage() {
                   <div style={{ flex: "1 1 200px", minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 14 }}>{b.name}</div>
                     <div className="evx-bar"><i style={{ width: `${b.pct}%` }} /></div>
-                    <div className="sub" style={{ fontSize: 13, marginTop: 4 }}>{mb(b.size)} · {b.state === "wait" ? tx("waiting") : b.state === "up" ? tx("uploading") : b.state === "match" ? tx("finding faces…") : b.state === "fail" ? tx("didn't upload: {e}", { e: b.result }) : tx("uploaded")}</div>
+                    <div className="sub" style={{ fontSize: 13, marginTop: 4 }}>{mb(b.size)} · {b.state === "wait" ? tx("waiting") : b.state === "logo" ? tx("adding your logo…") : b.state === "up" ? tx("uploading") : b.state === "match" ? tx("finding faces…") : b.state === "fail" ? tx("didn't upload: {e}", { e: b.result }) : tx("uploaded")}</div>
                   </div>
                   {b.state === "done" && (b.result.startsWith("matched")
                     ? <Pill c="p-success">{(byPhoto.get(b.id) || []).map((l) => gName(l.guest_id).split(" · ")[0]).join(", ") || tx("Matched")}</Pill>
@@ -719,6 +947,12 @@ export function DropPage() {
                 </div>
               ))}
             </div>
+            {wmActive(st.watermark) && (
+              <div className="card evx-wm-on">
+                <span className="evx-wm-chip">{st.watermark.kind === "logo" ? <img src={logoUrl(st.watermark.logo_path)} alt="" /> : <Icon name="lock" />}</span>
+                <div style={{ minWidth: 0 }}><b>{st.watermark.kind === "logo" ? tx("Your logo goes on every photo") : tx("\"{t}\" goes on every photo", { t: st.watermark.text || (s.editor ? "©" : studio.name) })}</b>
+                  <div className="sub" style={{ fontSize: 13 }}>{tx("Added on this laptop as each photo uploads.")}{!s.editor && <> <Link to={`/events/${drop.id}?logo=1`}>{tx("Change it")}</Link></>}</div></div>
+              </div>)}
             <div className="evx-tip"><div><b>{tx("How to export")}</b><br />{tx("JPEG, long edge about 3,000 px, sRGB. Keep the original file names.")}</div></div>
           </div>
         </div>

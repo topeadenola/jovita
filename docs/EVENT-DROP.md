@@ -99,6 +99,23 @@ Run 37, 38 and 39 first if they aren't in Supabase yet. The state before the mer
 Files Event Drop changes in the app: `src/App.jsx`, `src/components/Shell.jsx`, `src/components/Icon.jsx`, `src/components/GalleryEditor.jsx`,
 `src/lib/links.js`, `src/lib/media.js` (`putSigned`), `public/_headers`, `package.json`.
 
+## Logo on the photos (17 Dec)
+Everything is on the event page: the **Your logo on the photos** card in the sidebar shows the current logo on a preview and opens the editor (a window over the event page, not a new page). Nothing is set in Settings.
+- **What:** None, Logo or Text. Upload a logo for this event (PNG with a transparent background works best; PNG, JPG, WebP or SVG up to 5 MB), or use the studio logo if there is one.
+- **Where:** drag the logo on the preview photo to exactly where it should sit (or tap the photo to put it there; arrow keys move it 1%, Shift+arrows 5%). Quick spots (corners, centre, repeat across) snap it back. Preview as a wide or tall photo, or try it on one of your own photos (only shown on that laptop, never uploaded).
+- **How big:** size slider, in % of the photo's width (5 to 60%), and a strength slider. The spot is kept as a share of the photo, so it lands in the same place on every photo, wide or tall.
+- Cancel discards changes (and any logo uploaded meanwhile); Save applies to photos dropped from then on. The drop page shows a note with a "Change it" link back to the editor (owner only).
+
+How it works: the drop page puts the logo **into the photo file itself**, in the browser, just before the upload (owner and invited editors alike). So the photo guests see, download and share carries it, and so does the thumbnail.
+- Only photos dropped after the logo is saved get it. Earlier photos stay as they were.
+- If the logo can't be loaded, nothing in that batch uploads (so no photos go out without it).
+- The file keeps its name and type (JPEG at 92% quality). Camera details (EXIF, including location) don't carry over. Photos over 8,000 px are scaled to 8,000 px.
+- "Repeat across" covers faces too, so face matching may miss some guests. The editor says so.
+- **Turn into gallery** copies the photos as they are, so the logo comes along into the gallery.
+- No database update and no function change: the setting lives in `event_drops.settings.watermark` (`kind, text, logo_path, pos, x, y, size, opacity`; `pos: "custom"` uses x and y from 0 to 1). The event's logo is in the `studio-assets` bucket (`<studio>/event-logo-<event>-<time>.<ext>`, removed when replaced or when the event is deleted).
+- Kept apart from the rest of Jovita: gallery watermarks, Settings and the studio record are not changed. The gallery's saved designs can be picked in the editor (read only); nothing is saved back to them.
+Files: `src/lib/eventLogo.js` (new: placement, `loadMark`, `burnMark`), `src/pages/Events.jsx` (`LogoOnPhotos`, `LogoEditor`, `LogoStage`, drop page upload), `src/eventdrop.css` (styles added at the end). The state before this feature is in `_before-watermark-2026-12-17/`.
+
 ## Privacy, in short
 - Selfie pictures are never stored. Rekognition keeps only the face data, in one collection per event.
 - That face data is deleted as soon as the guest's link is sent, and in any case 24 hours after sign-up (the `tick` clean-up).
