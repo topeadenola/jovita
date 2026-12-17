@@ -216,8 +216,8 @@ function QrCard({ drop, studio }) {
     <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <h2 className="h-m" style={{ fontSize: 20 }}>{tx("QR codes for the set")}</h2>
       <div className="evx-qrs">
-        <div className="evx-qr">{qr.selfie ? <img src={qr.selfie} alt={tx("QR code for guests with a selfie")} /> : null}<b>{tx("Selfie")}</b><span>{tx("About 20 min")}</span></div>
-        <div className="evx-qr alt">{qr.code ? <img src={qr.code} alt={tx("QR code for guests without a selfie")} /> : null}<b>{tx("No selfie")}</b><span>{tx("Guest code")}</span></div>
+        <div className="evx-qr">{qr.selfie ? <img src={qr.selfie} alt={tx("QR code for guests with a selfie")} /> : null}<b>{tx("Selfie")}</b><span>{tx("Photos in 20 minutes or less")}</span></div>
+        <div className="evx-qr alt">{qr.code ? <img src={qr.code} alt={tx("QR code for guests without a selfie")} /> : null}<b>{tx("No selfie")}</b><span>{tx("Guest code · photos in 45 minutes or more")}</span></div>
       </div>
       <p className="sub" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{links.selfie}</p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

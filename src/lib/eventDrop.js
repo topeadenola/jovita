@@ -110,15 +110,16 @@ export async function posterBlob({ studioName, title, url, route }) {
   const fit = (text, font, size, max) => { let s = size; do { x.font = `${font.w} ${s}px ${font.f}`; s -= 2; } while (x.measureText(text).width > max && s > 20); };
   fit(studioName.toUpperCase(), { w: 800, f: D }, 44, W - 160); x.fillText(studioName.toUpperCase(), W / 2, 130);
   x.fillStyle = "#5E5069"; fit(title, { w: 600, f: B }, 40, W - 160); x.fillText(title, W / 2, 190);
-  x.fillStyle = "#261433"; fit("Get your photos today", { w: 800, f: D }, 96, W - 140); x.fillText("Get your photos today", W / 2, 330);
+  const head = route === "code" ? "Your photos in 45 minutes or more" : "Your photos in 20 minutes or less";
+  x.fillStyle = "#261433"; fit(head, { w: 800, f: D }, 96, W - 140); x.fillText(head, W / 2, 330);
   const qr = await loadImg(await qrData(url, 760));
   x.fillStyle = "#FFB320"; x.beginPath(); x.roundRect(W / 2 - 430, 400, 860, 860, 48); x.fill();
   x.fillStyle = "#FFFFFF"; x.beginPath(); x.roundRect(W / 2 - 390, 440, 780, 780, 28); x.fill();
   x.drawImage(qr, W / 2 - 370, 460, 740, 740);
   x.fillStyle = "#261433"; x.font = `700 52px ${B}`; x.fillText("Point your phone camera here", W / 2, 1360);
   x.fillStyle = "#5E5069"; x.font = `500 40px ${B}`;
-  x.fillText(route === "code" ? "No selfie? You'll get a guest code instead." : "Take a quick selfie and we'll email your photos.", W / 2, 1430);
-  x.fillText(route === "code" ? "Your photos arrive by email, matched by our team." : "Your selfie is deleted once your photos are sent.", W / 2, 1486);
+  x.fillText(route === "code" ? "No selfie? You'll get a guest code instead." : "Take a quick selfie. Photos come by email or WhatsApp.", W / 2, 1430);
+  x.fillText(route === "code" ? "Our team matches them, then sends them to you." : "Your selfie is deleted once your photos are sent.", W / 2, 1486);
   try { const jo = await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(JO_SVG)); x.drawImage(jo, W / 2 - 80, 1530, 160, 176); } catch { /* no Jo */ }
   return new Promise((ok) => c.toBlob(ok, "image/png"));
 }
