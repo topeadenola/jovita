@@ -18,6 +18,7 @@ import { useActions } from "../lib/actions";
 import Reminders from "./Reminders";
 import { PlanBadge, SideStorage, UpgradeSheet } from "./Upgrade";
 import { loadPlan, planFromStudio } from "../lib/plan";
+import { stillRunning } from "../lib/eventDrop";
 import { AskIcon } from "./Jo";
 import { applyTheme, resolve } from "../lib/theme";
 
@@ -26,7 +27,7 @@ export const useUi = () => useContext(UiCtx);
 
 const NAV = [
   ["/", "Today", "today"], ["/galleries", "Galleries", "image"], ["/inbox", "Inbox", "inbox"], ["/clients", "Clients", "users"],
-  ["/projects", "Projects", "folder"], ["/calendar", "Calendar", "calendar"], ["/bookings", "Bookings", "clock"], ["/money", "Money", "wallet"],
+  ["/projects", "Projects", "folder"], ["/calendar", "Calendar", "calendar"], ["/bookings", "Bookings", "clock"], ["/money", "Money", "wallet"], ["/events", "Event Drop", "camera"],
   ["/settings", "Settings", "settings"],
 ];
 
@@ -45,6 +46,16 @@ export default function Shell({ children }) {
   const [plan, setPlan] = useState(() => planFromStudio(studio));
   const [upgrade, setUpgrade] = useState(false);
   useEffect(() => { loadPlan(studio).then(setPlan); }, [studio.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Event Drop is Studio only. Free and Pro don't see it, unless they still have an event running from their Studio days,
+  // or another studio invited them to edit one.
+  const [dropAccess, setDropAccess] = useState(false);
+  const studioDrop = plan.plan === "studio" || isAdmin;
+  useEffect(() => {
+    if (studioDrop) return;
+    supabase.from("event_drops").select("id,studio_id,event_date,created_at").limit(200)
+      .then(({ data }) => setDropAccess((data || []).some(stillRunning)), () => {});
+  }, [studioDrop, studio.id]);
+  const showDrop = studioDrop || dropAccess;
   const [openInvoice, setOpenInvoice] = useState(null);
   const [sendFirst, setSendFirst] = useState(false); // open the invoice straight on its Send dialog
   const [openGallery, setOpenGallery] = useState(null);
@@ -82,6 +93,7 @@ export default function Shell({ children }) {
     return () => document.removeEventListener("mousedown", h);
   }, [menu]);
 
+  const dropTab = loc.pathname.startsWith("/events");
   const unread = messages.filter((m) => m.from_client && !m.read).length;
   const overdue = invoices.filter((i) => invState(i).k === "Overdue").length;
   const open = (kind, pre) => { setMenu(false); setModal({ kind, pre }); };
@@ -91,14 +103,33 @@ export default function Shell({ children }) {
   };
 
   return (
-    <UiCtx.Provider value={{ q, setQ, open, openProject, setOpenProject, openAsk: () => setAsk(true), setOpenInvoice: (id) => { setSendFirst(false); setOpenInvoice(id); }, sendInvoice: (id) => { setSendFirst(true); setOpenInvoice(id); }, setOpenGallery, plan, setPlan, openUpgrade: () => setUpgrade(true) }}>
+    <UiCtx.Provider value={{ q, setQ, open, openProject, setOpenProject, openAsk: () => setAsk(true), setOpenInvoice: (id) => { setSendFirst(false); setOpenInvoice(id); }, sendInvoice: (id) => { setSendFirst(true); setOpenInvoice(id); }, setOpenGallery, plan, setPlan, isAdmin, openUpgrade: () => setUpgrade(true) }}>
+      {dropTab ? (
+        // Event Drop opens in its own tab: just Event Drop here, with one way back to the rest of the studio
+        <div className="ed-tab">
+          <header className="ed-tab-bar">
+            <div className="brand"><Mark dot="#261433" /><b>{tx("jovita")}</b><span className="ed-tab-name">{tx("Event Drop")}</span></div>
+            <span className="spacer" />
+            <button type="button" className="mode-btn" onClick={flipMode} aria-label={tx("Switch bright or dark mode")}>
+              <Icon name={mode === "dark" ? "moon" : "today"} />{mode === "dark" ? tx("Dark") : tx("Bright")}
+            </button>
+            <Link className="btn" to="/">{tx("Back to studio")}</Link>
+          </header>
+          <main className="main ed-tab-main">{children}</main>
+        </div>
+      ) : (
       <div className="app">
         <aside className="side">
           <div className="brand"><Mark dot="#261433" /><b>{tx("jovita")}</b></div>
           <p className="studio">{studio.name}</p>
           <PlanBadge plan={plan} onOpen={() => setUpgrade(true)} />
           <nav className="nav" aria-label={tx("Main")}>
-            {NAV.map(([to, label, icon]) => (
+            {NAV.filter(([to]) => to !== "/events" || showDrop).map(([to, label, icon]) => to === "/events" ? (
+              // Event Drop opens in its own tab, so the event and drop pages can stay open beside the rest of Jovita
+              <a key={to} href={to} target="_blank" rel="noopener" className={location.pathname.startsWith("/events") ? "active" : ""}>
+                <Icon name={icon} /><span>{tx(label)}</span>
+              </a>
+            ) : (
               <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "active" : "")}>
                 <Icon name={icon} /><span>{tx(label)}</span>
                 {to === "/inbox" && unread > 0 && <span className="badge">{unread}</span>}
@@ -154,17 +185,18 @@ export default function Shell({ children }) {
           {children}
         </main>
       </div>
+      )}
       {modal?.kind === "client" && <ClientForm onClose={() => setModal(null)} />}
       {modal?.kind === "project" && <ProjectForm pre={modal.pre} onClose={() => setModal(null)} onCreated={(p) => { setModal(null); nav("/projects"); setOpenProject(p.id); }} />}
       {(modal?.kind === "invoice" || modal?.kind === "quote") && <InvoiceForm pre={modal.pre} kind={modal.kind} onClose={() => setModal(null)} onCreated={(iid) => { setModal(null); setOpenInvoice(iid); }} />}
       {openInvoice && <InvoiceEditor key={openInvoice} id={openInvoice} startSend={sendFirst} onClose={() => { setOpenInvoice(null); setSendFirst(false); }} />}
       {openGallery && <GalleryEditor key={openGallery} id={openGallery} onClose={() => setOpenGallery(null)} />}
       {modal?.kind === "session" && <SessionForm onClose={() => setModal(null)} />}
-      {!ask && (
+      {!ask && !dropTab && (
         <button type="button" className="ask-pill" onClick={() => setAsk(true)}><AskIcon state="typing" />{tx("Ask Jovita")}</button>
       )}
       {ask && <AskJovita onClose={() => setAsk(false)} />}
-      <Reminders />
+      {!dropTab && <Reminders />}
       {upgrade && <UpgradeSheet plan={plan} onPlan={setPlan} onClose={() => setUpgrade(false)} />}
       <PaidMoment onReceipt={(p) => { const i = invoices.find((x) => x.id === p.invoiceId); return i ? invoiceAction(i, "receipt") : false; }} />
       {openProject && !modal && <ProjectDrawer id={openProject} onClose={() => setOpenProject(null)} onNewInvoice={(pid) => setModal({ kind: "invoice", pre: pid })} />}

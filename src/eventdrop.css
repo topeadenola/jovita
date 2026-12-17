@@ -1,0 +1,164 @@
+/* Event Drop. Guest screens (.ed): calm, white, plum text, marigold only where it helps, big touch targets.
+   They stay light even if the phone is in dark mode, so photos and Jo look the same for everyone. */
+.ed{--t-body:18px;--t-small:17px;--t-say:21px;--t-h:23px;--t-h1:30px;--t-btn:20px;
+  min-height:100vh;min-height:100dvh;background:#FFFFFF;color:#261433;font-family:var(--font-body);font-size:var(--t-body);line-height:1.5;display:flex;flex-direction:column;color-scheme:light}
+.ed.big{--t-body:20px;--t-small:19px;--t-say:24px;--t-h:26px;--t-h1:34px;--t-btn:22px}
+.ed .sr-only,.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ed :focus-visible{outline:3px solid #7A4FD6;outline-offset:2px}
+.ed-top{position:sticky;top:0;z-index:2;background:#FFFFFF;min-height:64px;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #E4DCEE}
+.ed-top-name{display:flex;align-items:center;gap:10px;min-width:0;line-height:1.2}
+.ed-top-name img{width:36px;height:36px;border-radius:10px;object-fit:cover}
+.ed-top-name b{display:block;font-family:var(--font-display);font-weight:800;font-size:16px;text-transform:uppercase;letter-spacing:.02em}
+.ed-top-name span{display:block;font-size:14px;color:#5E5069;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-aa{flex:none;height:44px;padding:0 14px;border-radius:999px;border:1.5px solid #8C7F99;background:#FFFFFF;color:#261433;font-weight:600;font-size:15px;cursor:pointer}
+.ed-aa.on{background:#261433;color:#FFFFFF;border-color:#261433}
+.ed-body{flex:1;width:100%;max-width:480px;margin:0 auto;padding:24px 24px 28px;display:flex;flex-direction:column;gap:18px}
+.ed-body.center{align-items:center;justify-content:center;text-align:center}
+.ed-body.hello{justify-content:center;align-items:stretch}
+.ed-body.hello .jo{align-self:center}
+.ed-say{background:#FFFFFF;border:2px solid #261433;border-radius:20px;padding:16px 18px;min-height:96px;font-weight:600;font-size:var(--t-say);line-height:1.4;box-shadow:0 6px 20px rgba(38,20,51,.08);text-align:left}
+.ed-row .ed-say{border-color:#E4DCEE;box-shadow:none;min-height:0;flex:1}
+.ed-jo-tail{width:5px;height:22px;background:#261433;border-radius:0 0 3px 3px;margin:-18px auto -10px}
+.ed-row{display:flex;gap:12px;align-items:flex-start}
+.ed-row .jo{flex:none;margin-top:4px}
+.ed-actions{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+.ed-actions.two{flex-direction:row}
+.ed-actions.two .ed-btn{flex:1}
+.ed-btn{display:flex;align-items:center;justify-content:center;text-align:center;width:100%;min-height:64px;padding:10px 18px;border:0;border-radius:14px;background:#261433;color:#FFFFFF;font-family:var(--font-display);font-weight:600;font-size:var(--t-btn);line-height:1.2;cursor:pointer;text-decoration:none;transition:transform .15s ease}
+.ed-btn:active{transform:scale(.98)}
+.ed-btn small{display:block;font-family:var(--font-body);font-weight:500;font-size:15px;opacity:.85;margin-top:4px}
+.ed-btn:has(small){flex-direction:column}
+.ed-choice{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ed-choice legend{font-weight:600;font-size:var(--t-small);padding:0;margin-bottom:8px}
+.ed-choice div{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ed-choice button{min-height:56px;border-radius:14px;border:2px solid #E4DCEE;background:#FFFFFF;color:#261433;font-weight:700;font-size:var(--t-small);cursor:pointer}
+.ed-choice button[aria-pressed="true"]{border-color:#261433;background:#FFB320}
+.ed-wa{display:flex;flex-direction:column;gap:16px}
+.ed-form select{height:56px;border:2px solid #261433;border-radius:14px;padding:0 12px;font-size:var(--t-small);font-weight:500;color:#261433;background:#FFFFFF;width:100%}
+.ed-btn:disabled{opacity:.6;cursor:default}
+.ed-btn-2{background:#FFFFFF;color:#261433;border:1.5px solid #8C7F99;font-family:var(--font-body);font-size:var(--t-small);min-height:56px}
+.ed-link{align-self:center;min-height:48px;border:0;background:none;color:#261433;text-decoration:underline;font-size:var(--t-small);cursor:pointer;padding:0 8px}
+.ed-center-stack{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:12px 0}
+.ed-shutter{width:200px;height:200px;border-radius:50%;border:0;background:#FFB320;box-shadow:0 0 0 14px #FFF1D6;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ed-shutter svg{width:88px;height:88px;fill:none;stroke:#261433;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ed-h{font-family:var(--font-display);font-weight:600;font-size:var(--t-h);line-height:1.25;margin:0}
+.ed-h1{font-family:var(--font-display);font-weight:800;font-size:var(--t-h1);line-height:1.1;margin:0}
+.ed-quiet{color:#5E5069;font-size:var(--t-small);margin:0}
+.ed-problem{background:#FFF1D6;color:#261433;border-radius:14px;padding:12px 14px;font-size:var(--t-small);margin:0}
+.ed-scrim{position:fixed;inset:0;z-index:5;background:rgba(38,20,51,.4);display:flex;align-items:flex-end;justify-content:center}
+.ed-sheet{width:100%;max-width:520px;background:#FFFFFF;border-radius:28px 28px 0 0;padding:28px 24px 32px;display:flex;flex-direction:column;gap:14px;animation:ed-up .3s ease-out}
+.ed-sheet p{margin:0}
+@keyframes ed-up{from{transform:translateY(100%)}to{transform:none}}
+.ed-shot{flex:1;min-height:280px;border-radius:28px;background:#F3EDFB;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.ed-shot img{width:100%;height:100%;max-height:52vh;object-fit:cover}
+.ed-form{display:flex;flex-direction:column;gap:16px}
+.ed-form label{display:flex;flex-direction:column;gap:8px;font-weight:600;font-size:var(--t-small)}
+.ed-form input{height:64px;border:2px solid #261433;border-radius:14px;padding:0 16px;font-size:var(--t-say);font-weight:500;color:#261433;background:#FFFFFF;width:100%}
+.ed-code{background:#261433;color:#FFFFFF;border-radius:22px;padding:22px;text-align:center;display:flex;flex-direction:column;gap:4px}
+.ed-code span{font-size:16px;color:#E9DDFB}
+.ed-code b{font-family:var(--font-display);font-weight:800;font-size:60px;line-height:1.1;color:#FFB320;letter-spacing:.02em}
+.ed-track{list-style:none;margin:0;padding:10px 18px;border:1px solid #E4DCEE;border-radius:20px}
+.ed-track li{display:flex;gap:14px;align-items:center;min-height:52px;color:#5E5069}
+.ed-track li span{width:28px;height:28px;flex:none;border-radius:50%;border:2px solid #E4DCEE;background:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#261433}
+.ed-track li.on,.ed-track li.now{color:#261433}
+.ed-track li.on span{background:#FFB320;border-color:#261433}
+.ed-track li.now{font-weight:700}
+.ed-track li.now span{border-color:#261433}
+.ed-view{border-radius:20px;background:#F3EDFB;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px}
+.ed-view img{width:100%;max-height:60vh;object-fit:contain;display:block}
+.ed-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px}
+.ed-thumbs button{padding:0;border:3px solid transparent;border-radius:12px;overflow:hidden;background:#F3EDFB;aspect-ratio:1;cursor:pointer}
+.ed-thumbs button.on{border-color:#261433}
+.ed-thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.ed-bottom{margin-top:auto;display:flex;flex-direction:column;align-items:center;padding-top:12px}
+.ed-confirm{width:100%;border:1px solid #E4DCEE;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.ed-confirm p{margin:0}
+.ed-foot{text-align:center;font-size:14px;color:#5E5069;padding:12px 16px 20px}
+@media (prefers-reduced-motion: reduce){.ed *{animation:none!important;transition:none!important}}
+
+/* Editor pages (inside the Jovita app, follow light/dark) */
+.evx-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media (max-width:1100px){.evx-grid{grid-template-columns:minmax(0,1fr)}}
+.evx-side{display:flex;flex-direction:column;gap:16px}
+.evx-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.evx-stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 18px}
+.evx-stat.hl{background:var(--warning-tint)}
+.evx-stat .label{font-size:13px;font-weight:600;color:var(--muted)}
+.evx-stat .val{font-family:var(--font-display);font-weight:800;font-size:34px;line-height:1.15}
+.evx-stat .note{font-size:12px;color:var(--muted)}
+.evx-chips{display:flex;gap:8px;flex-wrap:wrap}
+.evx-chip{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
+.evx-chip[aria-pressed="true"]{background:var(--marigold);border-color:var(--marigold);color:var(--on-marigold)}
+.evx-qrs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.evx-qr{border-radius:16px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--warning-tint);text-align:center}
+.evx-qr.alt{background:var(--lilac)}
+.evx-qr img{width:100%;max-width:130px;border-radius:10px;background:#FFF;padding:6px}
+.evx-qr b{font-size:14px}.evx-qr span{font-size:12px;color:var(--muted)}
+.evx-kv{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.evx-kv:last-child{border-bottom:0}
+.evx-kv input,.evx-kv select{width:90px;height:36px;border:1px solid var(--line-strong);border-radius:8px;padding:0 8px;background:var(--surface)}
+.evx-make{background:var(--warning-tint);border-radius:var(--r-lg);padding:20px;display:flex;flex-direction:column;gap:10px}
+.evx-table{overflow-x:auto}
+.evx-table table{min-width:640px}
+.evx-table th{font-size:13px;color:var(--muted);text-align:left;padding:10px 12px;background:var(--sunken)}
+.evx-table td{padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:14px}
+.evx-drop{border:2px dashed var(--line-strong);background:var(--surface);border-radius:var(--r-xl);min-height:240px;display:flex;align-items:center;justify-content:center;gap:24px;padding:24px;flex-wrap:wrap}
+.evx-drop.over{border-color:var(--marigold);background:var(--warning-tint)}
+.evx-drop.ok{border-color:var(--success);background:var(--success-tint)}
+.evx-drop h2{font-size:24px;line-height:1.2;font-weight:800}
+.evx-file{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.evx-file img,.evx-file .ph{width:44px;height:56px;border-radius:8px;object-fit:cover;background:var(--lilac);flex:none}
+.evx-bar{height:6px;border-radius:3px;background:var(--sunken);margin-top:6px;overflow:hidden}
+.evx-bar i{display:block;height:100%;background:var(--marigold);transition:width .2s}
+.evx-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+.evx-tile{display:flex;flex-direction:column;gap:6px;padding:6px 6px 10px;border:2px solid var(--line);border-radius:16px;background:var(--surface);text-align:left;cursor:pointer;color:var(--ink);min-width:0}
+.evx-tile.on{border-color:var(--marigold)}
+.evx-tile .pic{position:relative;width:100%;aspect-ratio:4/5;border-radius:11px;background:var(--lilac);overflow:hidden}
+.evx-tile .pic img{width:100%;height:100%;object-fit:cover;display:block}
+.evx-tile .pic .pill{position:absolute;left:6px;bottom:6px}
+.evx-tile .who{font-size:13px;font-weight:600;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.evx-tile .meta{font-size:12px;color:var(--muted);padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.evx-sel .big{width:100%;aspect-ratio:4/5;max-height:300px;border-radius:14px;background:var(--lilac);overflow:hidden}
+.evx-sel .big img{width:100%;height:100%;object-fit:contain}
+.evx-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+.evx-dl span:nth-child(odd){color:var(--muted)}
+.evx-match{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap}
+.evx-match img,.evx-match .ph{width:44px;height:56px;border-radius:8px;object-fit:cover;background:var(--lilac);flex:none}
+.evx-match select{height:40px;border:1px solid var(--line-strong);border-radius:8px;padding:0 8px;background:var(--surface);max-width:220px}
+.evx-seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px}
+.evx-seg button{height:36px;padding:0 16px;border:0;border-radius:999px;font-weight:600;font-size:14px;background:transparent;color:var(--ink);cursor:pointer}
+.evx-seg button[aria-pressed="true"]{background:var(--marigold);color:var(--on-marigold)}
+.evx-tip .jo{flex:none}
+.evx-tip{background:var(--warning-tint);border-radius:var(--r-lg);padding:16px;font-size:14px;display:flex;gap:12px;align-items:flex-start}
+.evx-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.evx-card{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:var(--ink)}
+.evx-card:hover{border-color:var(--line-strong)}
+
+/* Photo checks: blurry or eyes closed */
+.evx-flag{position:absolute;left:6px;top:6px;max-width:calc(100% - 16px);background:#FFF1D6;color:#8A5200;border:1px solid #E8B860;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evx-flag.inline{position:static;flex:none}
+
+/* "Event Drop is part of the Studio plan" */
+.evx-plan{display:flex;gap:24px;align-items:center;flex-wrap:wrap;padding:32px}
+
+/* Event Drop's own tab: no studio sidebar, just a slim bar with a way back */
+.ed-tab{min-height:100%;display:flex;flex-direction:column}
+.ed-tab-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px clamp(16px,3.2vw,44px);border-bottom:1px solid var(--line);background:var(--paper)}
+.ed-tab-bar .brand{display:flex;align-items:center;gap:8px}
+.ed-tab-bar .spacer{flex:1}
+.ed-tab-name{font-weight:600;color:var(--muted);padding-left:10px;border-left:1px solid var(--line)}
+.ed-tab-main{width:100%}
+@media (max-width:560px){.ed-tab-bar .mode-btn{display:none}}
+
+/* Back link at the top of each Event Drop page */
+.evx-back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;margin-bottom:-16px}
+.evx-back:hover{color:var(--ink)}
+.evx-back svg{width:16px;height:16px}
+
+/* Choosing several photos to remove */
+.evx-pickbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--sunken);font-size:14px}
+.evx-pickbar .spacer{flex:1}
+.evx-tile.picked{border-color:var(--danger,#B42F26)}
+.evx-tick{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);display:grid;place-items:center;color:#fff}
+.evx-tile.picked .evx-tick{background:var(--danger,#B42F26)}
+.evx-tick svg{width:16px;height:16px}

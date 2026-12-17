@@ -45,6 +45,10 @@ export async function mediaPut(path, file, contentType, onProgress) {
   return xhr("PUT", url, file, { "Content-Type": contentType, "Cache-Control": "public, max-age=31536000, immutable" }, file.size, onProgress);
 }
 
+// Upload to a link another function already signed (Event Drop editors upload into the event owner's folder)
+export const putSigned = (url, file, contentType, onProgress) =>
+  xhr("PUT", url, file, { "Content-Type": contentType, "Cache-Control": "public, max-age=31536000, immutable" }, file.size, onProgress);
+
 // Remove files (and their preview copies, if passed). Runs in the background; failures are harmless leftovers.
 export async function mediaRemove(paths) {
   const list = paths.filter(Boolean);
