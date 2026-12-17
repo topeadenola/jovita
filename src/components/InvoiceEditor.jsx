@@ -211,7 +211,8 @@ function SendDialog({ inv, d, total, quote, copyMe, setCopyMe, onSend, onClose }
           <div className="stack" style={{ gap: 6 }}>
             <label className="check"><input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} />{tx("Add the call sheet so {name} can fill in the vendors", { name: first(c.name) })}</label>
             {sheet && <span className="sub" style={{ fontSize: 13, paddingLeft: 30 }}>{p?.call_sheet ? tx("It shows on the same page, with your time, location and schedule.") : tx("Jovita starts one from this job: date, client, your contact and the usual roles. You can add the time and schedule any time.")}
-              {p && <>{" "}<button type="button" className="linklike" style={{ textDecoration: "underline", fontWeight: 700, color: "var(--ink)" }} onClick={() => setEditSheet(true)}>{p.call_sheet ? tx("Edit it first") : tx("Set it up first")}</button></>}</span>}
+              {p ? <>{" "}<button type="button" className="linklike" style={{ textDecoration: "underline", fontWeight: 700, color: "var(--ink)" }} onClick={() => setEditSheet(true)}>{p.call_sheet ? tx("Edit it first") : tx("Set it up first")}</button></>
+                : <>{" "}{tx("Edit it any time from {name}'s page in Clients.", { name: first(c.name) })}</>}</span>}
           </div>
         )}
         <label className="check"><input type="checkbox" checked={copyMe} onChange={(e) => setCopyMe(e.target.checked)} />{tx("Send me a copy")}</label>

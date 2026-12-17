@@ -18,6 +18,10 @@ export default function CallSheetEditor({ projectId, onClose }) {
   const [s, setS] = useState(() => p.call_sheet ? { ...newSheet({ studio, client: c, project: p, booking }), ...p.call_sheet } : newSheet({ studio, client: c, project: p, booking }));
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(!!p.call_sheet);
+  // The shoot date is the project's session date (the sheet, PDF and client page all read it from there).
+  // Editable here so a call sheet can be finished without opening the project.
+  const [date, setDate] = useState(p.session_date ? String(p.session_date).slice(0, 10) : "");
+  const dated = { ...p, session_date: date || null };
   const set = (patch) => setS((x) => ({ ...x, ...patch }));
   const row = (key, id, patch) => setS((x) => ({ ...x, [key]: x[key].map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
   const drop = (key, id) => setS((x) => ({ ...x, [key]: x[key].filter((r) => r.id !== id) }));
@@ -28,7 +32,7 @@ export default function CallSheetEditor({ projectId, onClose }) {
     setBusy(true);
     const next = { ...s, ...extra, crew: s.crew.filter((r) => r.locked || r.role.trim() || r.name.trim()), schedule: s.schedule.filter((r) => r.time || r.label.trim()) };
     try {
-      await update("projects", p.id, { call_sheet: next });
+      await update("projects", p.id, { call_sheet: next, ...(date !== (p.session_date ? String(p.session_date).slice(0, 10) : "") ? { session_date: date || null } : {}) });
       setS(next); setSaved(true);
       updateStudio({ call_sheet_defaults: defaultsFrom(next) }).catch(() => {});
       toast(extra?.shared === true ? tx("{name} can now fill in the vendors on their client page.", { name: first(c.name) }) : tx("Call sheet saved"));
@@ -36,7 +40,7 @@ export default function CallSheetEditor({ projectId, onClose }) {
     setBusy(false);
   };
   const pdf = async () => {
-    try { await callSheetPdf({ sheet: s, project: p, studio, logoPath: studio.plan !== "free" ? studio.logo_path : null, logoUrl: studio.plan !== "free" && studio.logo_path ? logoUrl(studio.logo_path) : "" }); }
+    try { await callSheetPdf({ sheet: s, project: dated, studio, logoPath: studio.plan !== "free" ? studio.logo_path : null, logoUrl: studio.plan !== "free" && studio.logo_path ? logoUrl(studio.logo_path) : "" }); }
     catch (x) { toast(x.message); }
   };
   const fromClient = p.call_sheet?.client_updated_at;
@@ -45,18 +49,18 @@ export default function CallSheetEditor({ projectId, onClose }) {
     <Modal label={tx("Call sheet")} onClose={onClose} wide>
       <form className="cs-edit" onSubmit={save}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
-          <div><p className="eyebrow">{tx("Call sheet")}</p><h2 className="h-l">{p.title}</h2><p className="sub">{fdateLong(p.session_date)}</p></div>
+          <div><p className="eyebrow">{tx("Call sheet")}</p><h2 className="h-l">{p.title}</h2><p className="sub">{fdateLong(date)}</p></div>
           <CloseBtn onClick={onClose} />
         </div>
         {fromClient && <p className="cs-note"><Icon name="check" />{tx("{name} filled in the vendors.", { name: first(c.name) })}</p>}
 
         <div className="form-grid">
           <div className="field" style={{ gridColumn: "1 / -1" }}><label htmlFor="cs-head">{tx("Heading")}</label><input id="cs-head" value={s.heading} onChange={(e) => set({ heading: e.target.value })} placeholder={tx("e.g. Akose & Family's Production")} /></div>
+          <div className="field"><label htmlFor="cs-date">{tx("Date")}</label><input id="cs-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
           <div className="field"><label htmlFor="cs-time">{tx("Call time")}</label><input id="cs-time" type="time" value={s.call_time} onChange={(e) => set({ call_time: e.target.value })} /></div>
           <div className="field"><label htmlFor="cs-contact">{tx("Studio contact")}</label><input id="cs-contact" type="tel" value={s.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="+234 …" /></div>
           <div className="field" style={{ gridColumn: "1 / -1" }}><label htmlFor="cs-loc">{tx("Location")}</label><input id="cs-loc" value={s.location} onChange={(e) => set({ location: e.target.value })} placeholder={tx("e.g. Zion Court, Ikate, Lekki")} /></div>
         </div>
-        {!p.session_date && <p className="help">{tx("Add the session date in the project details and it shows here.")}</p>}
 
         <fieldset className="cs-block">
           <legend className="h-m">{tx("Team")}</legend>

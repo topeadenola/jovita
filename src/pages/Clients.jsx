@@ -2,12 +2,61 @@ import { useState } from "react";
 import { useData } from "../lib/data";
 import { useUi } from "../components/Shell";
 import Icon from "../components/Icon";
-import { Avatar, CloseBtn, Drawer, Empty, Pill, useToast } from "../components/ui";
+import { Avatar, CloseBtn, Drawer, Empty, Modal, Pill, useToast } from "../components/ui";
 import { clientMatches, fdate, fday, first, invState, money, projPill } from "../lib/format";
 import { BookingForm } from "./Bookings";
 import ImportClients from "../components/ImportClients";
 import { tx } from "../lib/i18n";
 import SendContract from "../components/SendContract";
+import CallSheetEditor from "../components/CallSheetEditor";
+import { newSheet } from "../lib/callSheet";
+
+// Where a call sheet stands, in a few words (same wording as the project drawer)
+const sheetState = (p, c) => p.call_sheet.client_updated_at ? tx("{name} filled in the vendors", { name: first(c.name) })
+  : p.call_sheet.shared ? tx("On {name}'s client page, waiting for vendors", { name: first(c.name) }) : tx("Ready. Share it with {name} or the crew", { name: first(c.name) });
+
+// A new call sheet from the client's page. A call sheet belongs to a shoot (a project), so pick one of theirs,
+// or "A new shoot" and Jovita makes the project quietly (like Send a contract does). The sheet is started straight away
+// from what Jovita knows, then opens in the call sheet editor.
+function NewCallSheet({ c, onClose, onMade }) {
+  const { projects, bookings = [], studio, insert, update } = useData();
+  const toast = useToast();
+  const free = projects.filter((p) => p.client_id === c.id && !p.call_sheet).sort((a, b) => ((a.session_date || "") < (b.session_date || "") ? 1 : -1));
+  const [pid, setPid] = useState(free[0]?.id || "new");
+  const [title, setTitle] = useState(tx("{name}'s shoot", { name: first(c.name) }));
+  const [date, setDate] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async (e) => {
+    e.preventDefault();
+    if (pid === "new" && !title.trim()) return toast(tx("Give the shoot a name."));
+    setBusy(true);
+    try {
+      let p = projects.find((x) => x.id === pid);
+      if (pid === "new") p = await insert("projects", { client_id: c.id, title: title.trim(), type: "Portrait", stage: "booked", amount: 0, currency: studio.home_currency, session_date: date || null });
+      const booking = bookings.filter((b) => b.project_id === p.id).sort((a, b) => (a.starts_at > b.starts_at ? 1 : -1))[0];
+      await update("projects", p.id, { call_sheet: newSheet({ studio, client: c, project: p, booking }) });
+      onMade(p.id);
+    } catch (x) { toast(x.message); setBusy(false); }
+  };
+  return (
+    <Modal label={tx("New call sheet")} onClose={onClose}>
+      <form className="stack" onSubmit={go}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h2 className="h-m">{tx("New call sheet for {name}", { name: first(c.name) })}</h2><CloseBtn onClick={onClose} /></div>
+        <div className="field"><label htmlFor="ncs-p">{tx("Which shoot is it for?")}</label>
+          <select id="ncs-p" value={pid} onChange={(e) => setPid(e.target.value)}>
+            {free.map((p) => <option key={p.id} value={p.id}>{p.title}{p.session_date ? ` · ${fday(p.session_date)}` : ""}</option>)}
+            <option value="new">{tx("A new shoot")}</option>
+          </select></div>
+        {pid === "new" && <div className="form-grid">
+          <div className="field"><label htmlFor="ncs-t">{tx("Shoot name")}</label><input id="ncs-t" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+          <div className="field"><label htmlFor="ncs-d">{tx("Date")}</label><input id="ncs-d" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        </div>}
+        <p className="sub" style={{ fontSize: 13 }}>{pid === "new" ? tx("Jovita keeps it with a new project for this shoot, so it can go on {name}'s client page and with their invoice.", { name: first(c.name) }) : tx("Jovita starts it from this job: date, client, your contact and the usual roles.")}</p>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}><button type="button" className="btn btn-ghost" onClick={onClose}>{tx("Cancel")}</button><button className="btn btn-primary" disabled={busy}>{busy ? tx("Starting…") : tx("Start the call sheet")}</button></div>
+      </form>
+    </Modal>
+  );
+}
 
 function ClientDrawer({ c, onClose }) {
   const { projects, invoices, update, remove } = useData();
@@ -18,8 +67,12 @@ function ClientDrawer({ c, onClose }) {
   const [f, setF] = useState({ name: c.name, email: c.email || "", phone: c.phone || "", city: c.city || "", address: c.address || "", company: c.company || "", status: c.status });
   const [del, setDel] = useState(false);
   const [contract, setContract] = useState(false);
+  const [newSheetOpen, setNewSheetOpen] = useState(false);
+  const [sheetId, setSheetId] = useState(null); // the project whose call sheet is open in the editor
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const ps = projects.filter((p) => p.client_id === c.id);
+  const sheets = ps.filter((p) => p.call_sheet).sort((a, b) => ((a.session_date || a.created_at || "") < (b.session_date || b.created_at || "") ? 1 : -1));
+  const withSheet = (i) => projects.find((p) => p.id === i.project_id && p.call_sheet?.shared);
   const owes = invoices.filter((i) => i.client_id === c.id && i.status === "sent");
   return (
     <Drawer label={c.name} onClose={onClose}>
@@ -62,8 +115,15 @@ function ClientDrawer({ c, onClose }) {
       <section className="card">
         <div className="head" style={{ marginBottom: 8 }}><h3 className="h-m">{tx("Quotes and invoices")}</h3></div>
         <div className="todo">
-          {docs.map((i) => { const st = invState(i); return (<div className="todo-item" key={i.id}><div className="todo-text"><b>{i.kind === "quote" ? tx("Quote") : tx("Invoice")}{i.number ? ` #${i.number}` : ""}{i.label ? ` · ${i.label}` : ""}</b><span>{fdate(i.created_at)} · {money(i.amount, i.currency)}</span></div><Pill c={st.c}>{tx(st.k)}</Pill><button className="btn btn-ghost btn-sm" onClick={() => { onClose(); setOpenInvoice(i.id); }}>{tx("Open")}</button></div>); })}
+          {docs.map((i) => { const st = invState(i); return (<div className="todo-item" key={i.id}><div className="todo-text"><b>{i.kind === "quote" ? tx("Quote") : tx("Invoice")}{i.number ? ` #${i.number}` : ""}{i.label ? ` · ${i.label}` : ""}</b><span>{fdate(i.created_at)} · {money(i.amount, i.currency)}{withSheet(i) ? ` · ${tx("with the call sheet")}` : ""}</span></div><Pill c={st.c}>{tx(st.k)}</Pill><button className="btn btn-ghost btn-sm" onClick={() => { onClose(); setOpenInvoice(i.id); }}>{tx("Open")}</button></div>); })}
           {!docs.length && <p className="sub">{tx("No quotes or invoices yet.")}</p>}
+        </div>
+      </section>
+      <section className="card">
+        <div className="head" style={{ marginBottom: 8 }}><h3 className="h-m">{tx("Call sheets")}</h3><button className="btn btn-ghost btn-sm" onClick={() => setNewSheetOpen(true)}><Icon name="plus" />{tx("New call sheet")}</button></div>
+        <div className="todo">
+          {sheets.map((p) => (<div className="todo-item" key={p.id}><div className="todo-text"><b>{p.call_sheet.heading || p.title}</b><span>{p.session_date ? fday(p.session_date) : tx("No date yet")} · {sheetState(p, c)}</span></div><button className="btn btn-ghost btn-sm" onClick={() => setSheetId(p.id)}><Icon name="file" />{tx("Edit")}</button></div>))}
+          {!sheets.length && <p className="sub">{tx("No call sheets yet. Start one here, or tick \"Add the call sheet\" when you send an invoice.")}</p>}
         </div>
       </section>
       {del ? (
@@ -75,6 +135,8 @@ function ClientDrawer({ c, onClose }) {
       ) : <button className="btn btn-ghost" style={{ alignSelf: "flex-start", color: "var(--danger)" }} onClick={() => setDel(true)}>{tx("Delete client")}</button>}
       {booking && <BookingForm initial={{ client_id: c.id }} onClose={() => setBooking(false)} />}
       {contract && <SendContract clientId={c.id} onClose={() => setContract(false)} />}
+      {newSheetOpen && <NewCallSheet c={c} onClose={() => setNewSheetOpen(false)} onMade={(pid) => { setNewSheetOpen(false); setSheetId(pid); }} />}
+      {sheetId && projects.some((p) => p.id === sheetId) && <CallSheetEditor projectId={sheetId} onClose={() => setSheetId(null)} />}
     </Drawer>
   );
 }
