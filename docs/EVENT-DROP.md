@@ -116,6 +116,16 @@ How it works: the drop page puts the logo **into the photo file itself**, in the
 - Kept apart from the rest of Jovita: gallery watermarks, Settings and the studio record are not changed. The gallery's saved designs can be picked in the editor (read only); nothing is saved back to them.
 Files: `src/lib/eventLogo.js` (new: placement, `loadMark`, `burnMark`), `src/pages/Events.jsx` (`LogoOnPhotos`, `LogoEditor`, `LogoStage`, drop page upload), `src/eventdrop.css` (styles added at the end). The state before this feature is in `_before-watermark-2026-12-17/`.
 
+## Promote your studio (17 Dec)
+An optional box at the bottom of the delivery email and the guest's photos page: **Buy prints** (a link and/or a price) and **Visit our website**. Each part shows only when it's filled in; with nothing filled in, guests see nothing extra.
+- **Where it's set:** the **Promote your studio** card on the event page sidebar (under the logo card). Nothing in Settings.
+- **Website** starts as the studio's Jovita site (its own domain once live, else `<link name>.getjovita.com`); the photographer can change it, or tap **Use my Jovita site** to put it back.
+- **Links are https:// only.** A bare address (`mystudio.com`) gets `https://` added; `http://` or anything else is refused on the card, and the function checks again before it shows a link.
+- **Use this for all my events** also saves it as the studio's promo (`studios.event_promo`, update 41). Events that have no promo of their own use it, including earlier events. **Remove from this event** hides the box on this event only.
+- Saved per event in `event_drops.settings.promo` (`prints_url, prints_price, website`); `{}` means "show nothing here", even if the studio has one.
+- Needs: `supabase/RUN-UPDATE-41.sql` (for the all-events copy only; per event works without it) and a redeploy of `event-drop` (the email and the guest page get the box from the function).
+Files: `supabase/functions/event-drop/index.ts` (`cleanPromo`, `promoFor`, `promoEmail`; `mine` returns `promo`), `src/pages/Events.jsx` (`PromoCard`), `src/pages/EventGuest.jsx` (`Promo`), `src/eventdrop.css` (styles at the end), `supabase/RUN-UPDATE-41.sql` (new). The state before is in `_before-promo-2026-12-17/`.
+
 ## Privacy, in short
 - Selfie pictures are never stored. Rekognition keeps only the face data, in one collection per event.
 - That face data is deleted as soon as the guest's link is sent, and in any case 24 hours after sign-up (the `tick` clean-up).

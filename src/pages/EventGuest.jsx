@@ -18,6 +18,23 @@ const fullNumber = (cc, raw) => {
   if (!cc || /^(\+|00)/.test(t)) return t;
   return `+${cc}${t.replace(/\D/g, "").replace(/^0+/, "")}`;
 };
+// The studio's promo box (Buy prints, website), sent by the event-drop function only when filled in. https:// links only.
+const safeLink = (v) => (/^https:\/\/[^\s"'<>]+$/i.test(String(v || "")) ? v : "");
+function Promo({ p, studio }) {
+  const prints = safeLink(p?.prints_url), site = safeLink(p?.website), price = String(p?.prints_price || "").slice(0, 40);
+  if (!prints && !price && !site) return null;
+  const hasPrints = !!(prints || price);
+  return (
+    <section className="ed-promo" aria-labelledby="ed-promo-h">
+      <h2 id="ed-promo-h">{hasPrints ? "Love these? Get them printed." : `More from ${studio}`}</h2>
+      <p>{hasPrints ? <>{studio} can print your photos{price ? <>: <b>{price}</b></> : null}.</> : `See more of ${studio}'s work.`}</p>
+      {(prints || site) && <div className="ed-promo-act">
+        {prints && <a className="ed-btn" href={prints} target="_blank" rel="noopener noreferrer">Buy prints</a>}
+        {site && <a className={`ed-btn${prints ? " ed-btn-2" : ""}`} href={site} target="_blank" rel="noopener noreferrer">Visit our website</a>}
+      </div>}
+    </section>
+  );
+}
 const fday = (d) => (d ? new Date(d + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "");
 
 // Jo talks: the words type themselves out (all at once if the phone asks for less motion)
@@ -92,7 +109,7 @@ export function EventJoin() {
   useEffect(() => { window.scrollTo(0, 0); setProblem(""); }, [step]);
 
   if (err) return <div className={`ed${big ? " big" : ""}`}><main className="ed-body center"><Jo mood="oops" size={140} /><Say big={big} text={err} /></main></div>;
-  if (!ev) return <div className="ed"><main className="ed-body center"><Jo mood="think" size={120} /><p className="ed-quiet">Loading…</p></main></div>;
+  if (!ev) return <div className="ed"><main className="ed-body center"><Jo mood="hello" size={120} /><p className="ed-quiet">Loading…</p></main></div>;
   if (!ev.open) return <div className={`ed${big ? " big" : ""}`}><Top studio={ev.studio} title={ev.title} logo={ev.logo_path} big={big} flipBig={flipBig} /><main className="ed-body center"><Jo mood="sleep" size={140} /><Say big={big} text="Sign-ups for this event have closed. If you already signed up, your photos are on their way." /></main></div>;
 
   const noSelfie = () => { setRoute("code"); setConsent(false); setStep("details"); };
@@ -314,7 +331,7 @@ export function EventMine() {
 
   if (forget === 2) return <div className={`ed${big ? " big" : ""}`}><main className="ed-body center"><Jo mood="hello" size={140} /><Say big={big} text="Done. Your details and photos link have been deleted. Thank you for coming!" /></main></div>;
   if (err) return <div className={`ed${big ? " big" : ""}`}><main className="ed-body center"><Jo mood="oops" size={140} /><Say big={big} text={err} /></main></div>;
-  if (!d) return <div className="ed"><main className="ed-body center"><Jo mood="think" size={120} /><p className="ed-quiet">Loading your photos…</p></main></div>;
+  if (!d) return <div className="ed"><main className="ed-body center"><Jo mood="hello" size={120} /><p className="ed-quiet">Loading your photos…</p></main></div>;
 
   const photos = d.photos || [];
   const p = photos[pic];
@@ -358,6 +375,7 @@ export function EventMine() {
             {photos.length > 1 && !again && <button type="button" className="ed-btn ed-btn-2" disabled={!!saving} onClick={saveOne}>{saving === "one" ? "Getting your photo…" : "Save just this one"}</button>}
             {saveErr ? <p className="ed-quiet" role="alert">{saveErr}</p>
               : <p className="ed-quiet">On iPhone, choose <b>Save {photos.length > 1 ? "Images" : "Image"}</b> to put {photos.length > 1 ? "them" : "it"} in your Photos.</p>}
+            <Promo p={d.promo} studio={d.studio} />
           </>}
         <div className="ed-bottom">
           {forget === 1

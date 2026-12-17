@@ -4,7 +4,7 @@
 //   POST { action: "info", token }                                   → event name, studio, whether selfies work
 //   POST { action: "join", token, first_name, channel, email | whatsapp, route, consent } → { view_token, code }
 //   POST { action: "selfie", guest, image }                           → indexes the face (image is base64 JPEG). The image is never saved.
-//   POST { action: "mine", guest }                                    → the guest's photos
+//   POST { action: "mine", guest }                                    → the guest's photos (and the studio's promo, when filled in)
 //   POST { action: "forget", guest }                                  → deletes the guest and their face data
 // Editors (signed in, their own studio's events only):
 //   POST { action: "match", photo_ids }        → links each photo to the guests in it (face match and guest codes in the picture), and flags blurry or eyes-closed shots
@@ -145,7 +145,35 @@ async function mail(to: { email: string; name?: string }, subject: string, html:
   });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j?.message || `Brevo error ${r.status}`); }
 }
-function linkEmail(o: { first: string; event: string; studio: string; link: string; count: number; until: string; again: boolean }) {
+// ---------- the studio's promo (Buy prints + website), shown only when filled in ----------
+// Saved on the event page: event_drops.settings.promo for one event, studios.event_promo for every event that has none of its own
+// (update 41). An event with promo {} shows nothing, even when the studio has one. Links must be https://.
+type Promo = { prints_url: string; prints_price: string; website: string };
+const httpsUrl = (v: unknown) => { const t = String(v ?? "").trim(); return /^https:\/\/[^\s"'<>]+\.[^\s"'<>]+$/i.test(t) && t.length <= 500 ? t : ""; };
+function cleanPromo(v: unknown): Promo | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const p = { prints_url: httpsUrl(o.prints_url), prints_price: String(o.prints_price ?? "").replace(/\s+/g, " ").trim().slice(0, 40), website: httpsUrl(o.website) };
+  return p.prints_url || p.prints_price || p.website ? p : null;
+}
+async function promoFor(d: { settings?: Record<string, unknown> }, studioId: string) {
+  if (d.settings?.promo !== undefined && d.settings?.promo !== null) return cleanPromo(d.settings.promo);
+  try { const [s] = await get(`studios?id=eq.${studioId}&select=event_promo`); return cleanPromo(s?.event_promo); }
+  catch { return null; } // update 41 not run yet: no studio-wide promo
+}
+function promoEmail(p: Promo | null, studio: string, F: string, B: string) {
+  if (!p) return "";
+  const btn = (href: string, label: string, main: boolean) => `<td style="padding:0 10px 10px 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-radius:12px;${main ? "background:#261433" : "border:2px solid #261433"}"><a href="${esc(href)}" target="_blank" style="display:inline-block;padding:13px 22px;font:700 16px/1 ${F};color:${main ? "#FFFFFF" : "#261433"};text-decoration:none;border-radius:12px">${label}</a></td></tr></table></td>`;
+  const prints = p.prints_url || p.prints_price;
+  const buttons = (p.prints_url ? btn(p.prints_url, "Buy prints", true) : "") + (p.website ? btn(p.website, "Visit our website", !p.prints_url) : "");
+  return `<tr><td style="padding:20px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:#FFF4DC;border-radius:20px;padding:24px 28px">
+<p style="margin:0 0 6px;font:800 20px/1.25 ${B};color:#261433">${prints ? "Love these? Get them printed." : `More from ${esc(studio)}`}</p>
+<p style="margin:0 0 ${buttons ? 16 : 0}px;font:400 16px/1.55 ${F};color:#261433">${prints ? `${esc(studio)} can print your photos${p.prints_price ? `: <b>${esc(p.prints_price)}</b>` : ""}.` : `See more of ${esc(studio)}'s work.`}</p>
+${buttons ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${buttons}</tr></table>` : ""}
+</td></tr></table></td></tr>`;
+}
+
+function linkEmail(o: { first: string; event: string; studio: string; link: string; count: number; until: string; again: boolean; promo?: Promo | null }) {
   const F = "Figtree,'Segoe UI',Helvetica,Arial,sans-serif", B = "'Bricolage Grotesque','Trebuchet MS',Arial,sans-serif";
   const head = o.again ? `${esc(o.first)}, more photos are here.` : `${esc(o.first)}, your photos are here.`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"></head>
@@ -159,6 +187,7 @@ function linkEmail(o: { first: string; event: string; studio: string; link: stri
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px"><tr><td style="border-radius:14px;background:#FFB320"><a href="${esc(o.link)}" target="_blank" style="display:inline-block;padding:18px 30px;font:700 19px/1 ${F};color:#261433;text-decoration:none;border-radius:14px">See my photos</a></td></tr></table>
 <p style="margin:0;font:400 16px/1.55 ${F};color:#5E5069">${o.until ? `Available until ${esc(o.until)}. ` : ""}If you took a selfie, it has now been deleted.</p>
 </td></tr>
+${promoEmail(o.promo ?? null, o.studio, F, B)}
 <tr><td style="padding:20px 4px 0;font:400 14px/1.6 ${F};color:#5E5069">Sent by ${esc(o.studio)} with Jovita. You're getting this because you asked for your photos at ${esc(o.event)}. If the button doesn't work, copy this link: ${esc(o.link)}</td></tr>
 </table></td></tr></table></body></html>`;
   return { subject: o.again ? `More photos from ${o.event}` : `${o.first}, your photos from ${o.event}`, html };
@@ -183,7 +212,7 @@ async function sendGuest(g: Record<string, any>) {
   if (!links.length) throw new Error("No photos yet");
   if (g.channel === "whatsapp") throw new Error("This guest chose WhatsApp: send it from the drop page");
   if (!g.email) throw new Error("No email address");
-  const m = linkEmail({ first: g.first_name, event: d.title, studio: s.name, link: `${linkBase(d, s)}/m/${g.view_token}`, count: links.length, until: fmtDay(d.expires_on), again: !!g.sent_at });
+  const m = linkEmail({ first: g.first_name, event: d.title, studio: s.name, link: `${linkBase(d, s)}/m/${g.view_token}`, count: links.length, until: fmtDay(d.expires_on), again: !!g.sent_at, promo: await promoFor(d, d.studio_id) });
   await mail({ email: g.email, name: g.first_name }, m.subject, m.html, s.name);
   await markSent(g);
 }
@@ -368,9 +397,9 @@ Deno.serve(async (req) => {
       if (!isId(b.guest)) return json({ error: "This link isn't right." }, 404);
       const [g] = await get(`event_guests?view_token=eq.${b.guest}&select=id,first_name,drop_id,code,route,sent_at`);
       if (!g) return json({ error: "This link isn't working any more." }, 404);
-      const [d] = await get(`event_drops?id=eq.${g.drop_id}&select=title,event_date,expires_on,studio_id`);
+      const [d] = await get(`event_drops?id=eq.${g.drop_id}&select=title,event_date,expires_on,studio_id,settings`);
       const [s] = await get(`studios?id=eq.${d.studio_id}&select=name,logo_path,plan`);
-      const base = { first_name: g.first_name, code: g.code, route: g.route, title: d.title, event_date: d.event_date, expires_on: d.expires_on, studio: s?.name || "", logo_path: s?.plan === "free" ? null : s?.logo_path || null };
+      const base = { first_name: g.first_name, code: g.code, route: g.route, title: d.title, event_date: d.event_date, expires_on: d.expires_on, studio: s?.name || "", logo_path: s?.plan === "free" ? null : s?.logo_path || null, promo: await promoFor(d, d.studio_id) };
       if (expired(d)) return json({ ...base, expired: true, photos: [] });
       const links = await get(`event_photo_guests?guest_id=eq.${g.id}&select=photo_id`);
       const photos = links.length ? await get(`event_photos?id=in.${inList(links.map((l: any) => l.photo_id))}&select=id,path,name,width,height,has_thumb&order=created_at.asc`) : [];

@@ -191,3 +191,18 @@
 .evx-stage .evx-stage-logo:focus-visible{outline:3px solid #7A4FD6;outline-offset:3px}
 .evx-stage-empty{display:flex;align-items:center;justify-content:center;text-align:center;padding:16px}
 .evx-stage-empty b{position:relative;background:rgba(255,255,255,.92);color:#261433;padding:8px 14px;border-radius:999px;font-size:14px}
+
+/* Promote your studio (17 Dec): the card on the event page, and the box at the bottom of the guest's photos page */
+.evx-promo{display:flex;flex-direction:column;gap:12px}
+.evx-promo-f{display:flex;flex-direction:column;gap:5px}
+.evx-promo-f input[aria-invalid="true"]{border-color:#C2362B}
+.evx-promo-err{margin:0;font-size:13px;color:#C2362B}
+.evx-promo-use{align-self:flex-start;background:none;border:0;padding:4px 0;font-size:13px;font-weight:600;color:var(--ink,#261433);text-decoration:underline;cursor:pointer}
+.evx-promo-all{display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px;cursor:pointer}
+.evx-promo-all input{width:20px;height:20px;flex:none}
+.evx-promo-act{display:flex;flex-wrap:wrap;gap:8px}
+.ed-promo{width:100%;margin-top:28px;padding:22px 20px;border-radius:20px;background:#FFF4DC;color:#261433;text-align:left}
+.ed-promo h2{margin:0 0 6px;font-family:var(--font-display);font-weight:700;font-size:22px;line-height:1.25}
+.ed-promo p{margin:0 0 16px;font-size:var(--t-small,17px);line-height:1.5}
+.ed-promo p:last-child{margin-bottom:0}
+.ed-promo-act{display:flex;flex-direction:column;gap:10px}
