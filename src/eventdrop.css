@@ -238,3 +238,17 @@
 .evx-order-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .evx-order-pic b{position:absolute;right:3px;bottom:3px;background:#261433;color:#fff;border-radius:999px;font-size:11px;padding:1px 6px}
 .evx-order-note{margin:0;background:#FFF4DC;border-radius:8px;padding:8px 10px}
+
+/* Check before sending (17 Dec): the guest's photos and the exact email or WhatsApp message, then Send */
+.evx-pv{display:flex;flex-direction:column;gap:18px}
+.evx-pv-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.evx-pv-head .eyebrow{margin:0 0 2px}
+.evx-pv section{display:flex;flex-direction:column;gap:8px}
+.evx-pv-h{margin:0;font-size:16px;font-weight:700}
+.evx-pv-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.evx-pv-pic{position:relative;display:flex;flex-direction:column;gap:4px}
+.evx-pv-pic img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:#eee}
+.evx-pv-sent{position:absolute;top:6px;left:6px;background:#261433;color:#fff;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px}
+.evx-pv-mail{width:100%;height:520px;border:1px solid var(--line,#E7E1EC);border-radius:12px;background:#fff}
+.evx-pv-wa{margin:0;white-space:pre-wrap;font:inherit;font-size:15px;line-height:1.5;background:#E7F8EE;border-radius:12px;padding:14px 16px}
+.evx-pv-act{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--card,#fff);padding-top:10px}

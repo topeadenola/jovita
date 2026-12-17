@@ -15,7 +15,7 @@ import { mediaPut, mediaRemove, mediaUrl, putSigned } from "../lib/media";
 import { saveFile } from "../lib/saveFile";
 import { tx } from "../lib/i18n";
 import {
-  DEFAULTS, FLAG_LABEL, GUEST_PILL, PHOTO_PILL, callDrop, codePrefix, contactOf, deviceLabel, filesFromDrop, flagsOf, guestLink, guestState, indexLinks,
+  DEFAULTS, FLAG_LABEL, waText, GUEST_PILL, PHOTO_PILL, callDrop, codePrefix, contactOf, deviceLabel, filesFromDrop, flagsOf, guestLink, guestState, indexLinks,
   isPhoto, photoState, photosLink, posterBlob, qrData, setDeviceLabel, settingsOf, waLink,
   STUDIO_ONLY, editorInviteLink, stillRunning, studioOk,
 } from "../lib/eventDrop";
@@ -263,12 +263,13 @@ function Settings({ drop, onSaved }) {
   return (
     <div className="card">
       <h2 className="h-m" style={{ fontSize: 20, marginBottom: 6 }}>{tx("Delivery settings")}</h2>
-      <div className="evx-kv"><span>{tx("Send links automatically")}</span><Toggle on={s.auto_send} label={tx("Send links automatically")} onChange={(v) => save({ auto_send: v })} /></div>
+      <div className="evx-kv"><span>{tx("Send emails automatically, without checking")}</span><Toggle on={s.auto_send} label={tx("Send emails automatically, without checking")} onChange={(v) => save({ auto_send: v })} /></div>
+      <p className="sub" style={{ fontSize: 12, marginTop: -4 }}>{s.auto_send ? tx("On: emails go out by themselves a few minutes after a guest's last photo.") : tx("Off: you check each guest's photos and message, then press Send.")}</p>
       <div className="evx-kv"><label htmlFor="ev-after">{tx("Minutes after a guest's last photo")}</label><input id="ev-after" type="number" min="0" max="240" defaultValue={s.send_after_minutes} onBlur={num("send_after_minutes", 0, 240)} /></div>
       <div className="evx-kv"><label htmlFor="ev-conf">{tx("Match confidence (%)")}</label><input id="ev-conf" type="number" min="80" max="99" defaultValue={s.match_threshold} onBlur={num("match_threshold", 80, 99)} /></div>
       <div className="evx-kv"><label htmlFor="ev-days">{tx("Guest links open for (days)")}</label><input id="ev-days" type="number" min="1" max="365" defaultValue={s.days_open} onBlur={num("days_open", 1, 365)} /></div>
       <div className="evx-kv"><span>{tx("Tell guests by")}</span><b style={{ textAlign: "right" }}>{tx("Email or WhatsApp, the guest's choice")}</b></div>
-      <p className="sub" style={{ fontSize: 12 }}>{tx("Email links go out on their own. WhatsApp links open in your WhatsApp, ready to send, from the drop page.")}</p>
+      <p className="sub" style={{ fontSize: 12 }}>{tx("WhatsApp links always open in your WhatsApp, ready for you to press send.")}</p>
       <div className="evx-kv"><span>{tx("Selfies")}</span><b style={{ textAlign: "right" }}>{tx("Deleted once the link is sent, or after 24 hours")}</b></div>
       {drop.expires_on && <p className="sub" style={{ fontSize: 12, marginTop: 8 }}>{tx("Guest links open until {d}.", { d: fday(drop.expires_on) })}</p>}
     </div>
@@ -665,6 +666,78 @@ function ToGallery({ drop, total, onClose, onDone }) {
   );
 }
 
+// Check before sending: the guest's photos (remove any that aren't them) and the exact email or WhatsApp message,
+// then Send. Used by "Check & send" on the event page and the drop page.
+function GuestPreview({ g, drop, studio, photos, links, onClose, onDone }) {
+  const toast = useToast();
+  const [mail, setMail] = useState(null); // { to, subject, html } for email guests
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState("");
+  const [gone, setGone] = useState(() => new Set()); // photos taken off this guest here
+  const wa = g.channel === "whatsapp";
+  const mine = links.filter((l) => !gone.has(l.photo_id)).map((l) => ({ l, p: photos.find((x) => x.id === l.photo_id) })).filter((x) => x.p);
+  const fresh = mine.filter((x) => !x.l.sent_at);
+  const n = mine.length;
+  useEffect(() => {
+    if (wa) return;
+    let live = true;
+    setMail(null); setErr("");
+    callDrop("preview", { guest_id: g.id }).then((m) => live && setMail(m)).catch((e) => live && setErr(e.message));
+    return () => { live = false; };
+  }, [g.id, wa, n]);
+  const remove = async (pid) => {
+    setBusy(pid);
+    const { error } = await supabase.from("event_photo_guests").delete().eq("photo_id", pid).eq("guest_id", g.id);
+    if (error) toast(nice(error)); else setGone((s) => new Set(s).add(pid));
+    setBusy("");
+  };
+  const send = async () => {
+    setBusy("send");
+    try {
+      if (wa) { await sendOnWhatsApp(g, drop, studio); toast(tx("WhatsApp opened for {n}. Press send there.", { n: g.first_name })); }
+      else { const r = await callDrop("send", { guest_ids: [g.id] }); const v = r.results?.[g.id]; if (v !== "sent") throw new Error(v || tx("Couldn't send")); toast(tx("Sent to {n}", { n: g.first_name }), true); }
+      onDone();
+    } catch (e) { toast(e.message); setBusy(""); }
+  };
+  const close = () => { if (gone.size) onDone(false); else onClose(); };
+  return (
+    <Modal label={tx("Check before sending")} onClose={() => busy !== "send" && close()} wide>
+      <div className="evx-pv">
+        <div className="evx-pv-head">
+          <div><p className="eyebrow">{tx("Check before sending")}</p><h2 className="h-l">{g.first_name}</h2><p className="sub" style={{ fontSize: 14 }}>{contactOf(g)} · {g.code}</p></div>
+          <CloseBtn onClick={close} />
+        </div>
+        <section>
+          <h3 className="evx-pv-h">{n === 1 ? tx("1 photo") : tx("{n} photos", { n })}{fresh.length && fresh.length < n ? ` · ${tx("{n} new", { n: fresh.length })}` : ""}</h3>
+          <p className="sub" style={{ fontSize: 13 }}>{tx("Remove any photo that isn't {n}. It goes back to the drop page to be matched again.", { n: g.first_name })}</p>
+          <div className="evx-pv-pics">{mine.map(({ l, p }) => (
+            <div key={p.id} className="evx-pv-pic">
+              <a href={mediaUrl(p.path)} target="_blank" rel="noopener noreferrer" aria-label={tx("Open {n}", { n: p.name })}><Pic p={p} /></a>
+              {l.sent_at && <span className="evx-pv-sent">{tx("Sent")}</span>}
+              {flagsOf(p).length > 0 && <span className="evx-flag inline">{flagsOf(p).map((f) => tx(FLAG_LABEL[f])).join(" · ")}</span>}
+              <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => remove(p.id)}>{busy === p.id ? tx("Removing…") : tx("Not {n}", { n: g.first_name })}</button>
+            </div>))}</div>
+          {!n && <p className="sub">{tx("No photos left for {n}. Nothing to send.", { n: g.first_name })}</p>}
+        </section>
+        <section>
+          <h3 className="evx-pv-h">{wa ? tx("WhatsApp message") : tx("Email")}</h3>
+          {wa ? <pre className="evx-pv-wa">{waText(g, drop, studio, !!g.sent_at)}</pre>
+            : err ? <p className="err">{err}</p>
+            : !mail ? <p className="sub">{tx("Loading the email…")}</p>
+            : <>
+              <p style={{ fontSize: 14, margin: 0 }}><b>{tx("To")}:</b> {mail.to}<br /><b>{tx("Subject")}:</b> {mail.subject}</p>
+              <iframe className="evx-pv-mail" title={tx("Email preview")} srcDoc={mail.html} sandbox="" />
+            </>}
+        </section>
+        <div className="evx-pv-act">
+          <button type="button" className="btn btn-ghost" onClick={close} disabled={busy === "send"}>{tx("Not yet")}</button>
+          <button type="button" className="btn btn-primary" disabled={!!busy || !fresh.length || (!wa && !mail)} onClick={send}>{busy === "send" ? tx("Sending…") : wa ? tx("Looks good: open WhatsApp") : tx("Looks good: send email")}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function EventPage() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -676,6 +749,7 @@ export function EventPage() {
   const [gal, setGal] = useState(false);
   const [del, setDel] = useState(false);
   const [busy, setBusy] = useState("");
+  const [pv, setPv] = useState(null); // guest being checked before sending
   // Emailed links must open on the same address as the QR codes (this copy may run somewhere other than the live app)
   const base = studioBase(studio);
   useEffect(() => {
@@ -762,7 +836,9 @@ export function EventPage() {
                   <td>{g.n}</td>
                   <td><span title={g.send_error || ""}><Pill c={c}>{tx(label)}</Pill></span></td>
                   <td style={{ display: "flex", gap: 6 }}>
-                    {g.n > 0 && <button type="button" className="btn btn-secondary btn-sm" disabled={busy === g.id} onClick={() => send(g)}>{busy === g.id ? tx("Sending…") : g.channel === "whatsapp" ? (g.state === "delivered" ? tx("WhatsApp again") : tx("Send on WhatsApp")) : g.state === "delivered" ? tx("Resend") : tx("Send now")}</button>}
+                    {g.n > 0 && (g.state === "delivered"
+                      ? <button type="button" className="btn btn-ghost btn-sm" disabled={busy === g.id} onClick={() => send(g)}>{busy === g.id ? tx("Sending…") : g.channel === "whatsapp" ? tx("WhatsApp again") : tx("Resend")}</button>
+                      : <button type="button" className="btn btn-primary btn-sm" onClick={() => setPv(g)}>{tx("Check & send")}</button>)}
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigator.clipboard?.writeText(photosLink(g, studio)).then(() => toast(tx("Guest's photos link copied")))} aria-label={tx("Copy {n}'s photos link", { n: g.first_name })} title={tx("Copy photos link")}><Icon name="link" /></button>
                   </td>
                 </tr>); })}</tbody>
@@ -786,6 +862,7 @@ export function EventPage() {
           <div className="evx-tip"><Jo mood="hello" size={44} /><div><b>{tx("Test it first")}</b><br />{tx("Scan the selfie QR with your own phone, sign up with your email, then drop a photo of yourself on the drop page. Your link should arrive a couple of minutes later.")}</div></div>
         </div>
       </div>
+      {pv && <GuestPreview g={pv} drop={drop} studio={studio} photos={photos} links={byGuest.get(pv.id) || []} onClose={() => setPv(null)} onDone={() => { setPv(null); load(); }} />}
       {gal && <ToGallery drop={drop} total={photos.length} onClose={() => setGal(false)} onDone={async (gid) => { setGal(false); await Promise.all([load(), reload()]); setOpenGallery(gid); }} />}
       {del && (
         <Modal label={tx("Delete event")} onClose={() => !busy && setDel(false)}>
@@ -837,6 +914,7 @@ export function DropPage() {
   const [removing, setRemoving] = useState(false);
   const [addG, setAddG] = useState("");
   const [sending, setSending] = useState("");
+  const [pv, setPv] = useState(null); // guest being checked before sending
   const input = useRef(null);
   const reloadSoon = useRef(null);
   const soon = () => { clearTimeout(reloadSoon.current); reloadSoon.current = setTimeout(load, 800); };
@@ -1067,14 +1145,12 @@ export function DropPage() {
             </div>
             <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <h2 className="h-m" style={{ fontSize: 20 }}>{tx("Ready to send")}</h2>
-              <p className="sub" style={{ fontSize: 14 }}>{st.auto_send ? tx("Auto-send is on: each email guest gets their link {m} minutes after their last photo. WhatsApp guests: press Send on WhatsApp.", { m: st.send_after_minutes }) : tx("Auto-send is off: press Send for each guest.")}</p>
+              <p className="sub" style={{ fontSize: 14 }}>{st.auto_send ? tx("Auto-send is on: each email guest gets their link {m} minutes after their last photo. WhatsApp guests: press Send on WhatsApp.", { m: st.send_after_minutes }) : tx("Nothing goes out on its own. Press Check & send to see each guest's photos and message first.")}</p>
               {!ready.length && <p className="sub" style={{ fontSize: 14 }}>{tx("Nobody waiting.")}</p>}
               {ready.map((g) => (
                 <div key={g.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, borderTop: "1px solid var(--line)", paddingTop: 10, fontSize: 14 }}>
                   <div><b>{g.first_name}</b><div className="sub" style={{ fontSize: 13 }}>{g.state === "problem" ? tx("Couldn't send: {e}", { e: g.send_error }) : `${g.ls.length === 1 ? tx("1 photo") : tx("{n} photos", { n: g.ls.length })} · ${g.route === "code" ? tx("no selfie") : tx("selfie")}${g.channel === "whatsapp" ? " · " + tx("WhatsApp") : st.auto_send ? " · " + dueIn(g) : ""}`}</div></div>
-                  {g.channel === "whatsapp"
-                    ? <button type="button" className="btn btn-primary btn-sm" disabled={sending === g.id || !g.whatsapp} onClick={() => sendWa(g)}>{sending === g.id ? tx("Opening…") : tx("Send on WhatsApp")}</button>
-                    : <button type="button" className="btn btn-primary btn-sm" disabled={sending === g.id || !g.email} onClick={() => sendNow(g.id)}>{sending === g.id ? tx("Sending…") : tx("Send now")}</button>}
+                  <button type="button" className="btn btn-primary btn-sm" disabled={g.channel === "whatsapp" ? !g.whatsapp : !g.email} onClick={() => setPv(g)}>{tx("Check & send")}</button>
                 </div>
               ))}
             </div>
@@ -1170,6 +1246,7 @@ export function DropPage() {
           </div>
         </>
       )}
+      {pv && <GuestPreview g={pv} drop={drop} studio={studio} photos={photos} links={byGuest.get(pv.id) || []} onClose={() => setPv(null)} onDone={() => { setPv(null); load(); }} />}
     </>
   );
 }

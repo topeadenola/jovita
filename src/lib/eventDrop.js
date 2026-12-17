@@ -56,7 +56,8 @@ export const contactOf = (g) => (g.channel === "whatsapp" ? `WhatsApp ${g.whatsa
 export const FLAG_LABEL = { blurry: "Blurry?", eyes_closed: "Eyes closed?" };
 export const flagsOf = (p) => (Array.isArray(p?.flags) ? p.flags.filter((f) => FLAG_LABEL[f]) : []);
 
-export const DEFAULTS = { send_after_minutes: 2, match_threshold: 95, days_open: 30, auto_send: true };
+// auto_send off: the photographer checks each guest's photos and message, then sends it (the preview on the event and drop pages)
+export const DEFAULTS = { send_after_minutes: 2, match_threshold: 95, days_open: 30, auto_send: false };
 export const settingsOf = (d) => ({ ...DEFAULTS, ...(d?.settings || {}) });
 
 // Initials for guest codes: "HorploadWorks Studio" → "HW", "Jovita" → "JV"

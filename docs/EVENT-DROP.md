@@ -135,6 +135,12 @@ Files: `supabase/functions/event-drop/index.ts` (`cleanPromo`, `promoFor`, `prom
 - Needs: `supabase/RUN-UPDATE-42.sql` (table `event_print_orders`) and a redeploy of `event-drop`. An older `prints_url` counts as "prints on".
 Files: `supabase/functions/event-drop/index.ts` (`order_prints`, `orderEmail`, `studioEmail`), `src/pages/EventGuest.jsx` (`Promo`, `PrintOrder`), `src/pages/Events.jsx` (`PromoCard`, `PrintOrders`), `src/eventdrop.css`, `supabase/RUN-UPDATE-42.sql` (new). The state before is in `_before-print-orders-2026-12-17/`.
 
+## Check before sending (17 Dec)
+New events start with **Send emails automatically, without checking** off (Delivery settings). Nothing goes to a guest until the photographer presses **Check & send** (event page guest list, or Ready to send on the drop page).
+- The window shows the guest's matched photos (with **Not <name>** to take a wrong match off; it goes back to Needs a match) and the exact email (from the function's `preview` action, the same HTML that gets sent) or the WhatsApp message. **Looks good: send email** / **open WhatsApp** sends it.
+- Turning the setting on brings back automatic sending a few minutes after a guest's last photo. Events made before this keep their setting.
+Files: `src/pages/Events.jsx` (`GuestPreview`), `src/lib/eventDrop.js` (`DEFAULTS.auto_send` false), `supabase/functions/event-drop/index.ts` (`messageFor`, `preview`), `src/eventdrop.css`. The state before is in `_before-preview-2026-12-17/`.
+
 ## Privacy, in short
 - Selfie pictures are never stored. Rekognition keeps only the face data, in one collection per event.
 - That face data is deleted as soon as the guest's link is sent, and in any case 24 hours after sign-up (the `tick` clean-up).

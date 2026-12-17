@@ -10,6 +10,7 @@
 // Editors (signed in, their own studio's events only):
 //   POST { action: "match", photo_ids }        → links each photo to the guests in it (face match and guest codes in the picture), and flags blurry or eyes-closed shots
 //   POST { action: "send", guest_ids }         → emails each guest their link now (email guests)
+//   POST { action: "preview", guest_id }       → the email exactly as it would go out ({ to, subject, html }), without sending it
 //   POST { action: "sent_whatsapp", guest_ids } → records that the editor sent the link on WhatsApp (and clears the selfie data)
 //   POST { action: "to_gallery", drop_id, gallery_id, after? } → copies the event photos into a gallery, 40 at a time
 //   POST { action: "delete_drop", drop_id }    → deletes the event, its files and its face data
@@ -234,7 +235,8 @@ const settingsOf = (d: { settings?: Record<string, unknown> }) => {
 const expired = (d: { expires_on?: string | null }) => !!d.expires_on && new Date(d.expires_on + "T23:59:59Z").getTime() < Date.now();
 
 // ---------- the work ----------
-async function sendGuest(g: Record<string, any>) {
+// The guest's email, exactly as it goes out (used to send it, and to preview it first)
+async function messageFor(g: Record<string, any>) {
   const [d] = await get(`event_drops?id=eq.${g.drop_id}&select=id,title,expires_on,studio_id,settings`);
   const [s] = await get(`studios?id=eq.${d.studio_id}&select=name,slug,custom_domain,custom_domain_status`);
   const links = await get(`event_photo_guests?guest_id=eq.${g.id}&select=photo_id,sent_at`);
@@ -242,7 +244,11 @@ async function sendGuest(g: Record<string, any>) {
   if (g.channel === "whatsapp") throw new Error("This guest chose WhatsApp: send it from the drop page");
   if (!g.email) throw new Error("No email address");
   const m = linkEmail({ first: g.first_name, event: d.title, studio: s.name, link: `${linkBase(d, s)}/m/${g.view_token}`, count: links.length, until: fmtDay(d.expires_on), again: !!g.sent_at, promo: await promoFor(d, d.studio_id) });
-  await mail({ email: g.email, name: g.first_name }, m.subject, m.html, s.name);
+  return { ...m, studio: s.name };
+}
+async function sendGuest(g: Record<string, any>) {
+  const m = await messageFor(g);
+  await mail({ email: g.email, name: g.first_name }, m.subject, m.html, m.studio);
   await markSent(g);
 }
 
@@ -578,6 +584,15 @@ Deno.serve(async (req) => {
         catch (e) { results[g.id] = why(e); await patch(`event_guests?id=eq.${g.id}`, { send_error: why(e) }); }
       }
       return json({ results });
+    }
+
+    if (b.action === "preview") {
+      if (!isId(b.guest_id)) return json({ error: "Guest not found" }, 404);
+      const [g] = await get(`event_guests?id=eq.${b.guest_id}&select=*`);
+      if (!g) return json({ error: "Guest not found" }, 404);
+      await access(g.drop_id);
+      const m = await messageFor(g);
+      return json({ to: g.email, subject: m.subject, html: m.html });
     }
 
     if (b.action === "sent_whatsapp") {
