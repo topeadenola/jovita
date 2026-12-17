@@ -345,9 +345,19 @@ Deno.serve(async (req) => {
       if (image.length < 2000 || image.length > 4_000_000) return json({ error: "That photo didn't come through. Please try again." }, 400);
       if ((g.selfie_tries || 0) >= 6) return json({ error: "That's a lot of tries. No problem: show your guest code to the photographer instead." }, 429);
       await patch(`event_guests?id=eq.${g.id}`, { selfie_tries: (g.selfie_tries || 0) + 1 });
-      await ensureCollection(g.drop_id);
-      if (g.face_id) await deleteFaces(g.drop_id, [g.face_id]);
-      const r = await rek("IndexFaces", { CollectionId: collectionOf(g.drop_id), Image: { Bytes: image }, ExternalImageId: `g_${g.id}`, MaxFaces: 1, QualityFilter: "MEDIUM", DetectionAttributes: [] });
+      let r: any;
+      try {
+        await ensureCollection(g.drop_id);
+        if (g.face_id) await deleteFaces(g.drop_id, [g.face_id]);
+        r = await rek("IndexFaces", { CollectionId: collectionOf(g.drop_id), Image: { Bytes: image }, ExternalImageId: `g_${g.id}`, MaxFaces: 1, QualityFilter: "MEDIUM", DetectionAttributes: [] });
+      } catch (e) {
+        // Face matching itself is down (AWS keys, permissions, limits): don't leave the guest stuck. They get a guest code instead.
+        const c = (e as { code?: string }).code;
+        if (c === "InvalidParameterException" || c === "InvalidImageFormatException" || c === "ImageTooLargeException") return json({ error: "That photo didn't work. Please try another one." }, 400);
+        console.error("selfie fallback to code", why(e));
+        await patch(`event_guests?id=eq.${g.id}`, { route: "code", face_id: null });
+        return json({ ok: false, fallback: "code" });
+      }
       const face = r.FaceRecords?.[0]?.Face;
       if (!face) return json({ error: "I couldn't see your face clearly. Face the light, hold the phone at eye level, and try again." }, 422);
       await patch(`event_guests?id=eq.${g.id}`, { face_id: face.FaceId, selfie_at: new Date().toISOString() });
@@ -533,7 +543,7 @@ Deno.serve(async (req) => {
   } catch (e) {
     console.error(b.action, why(e));
     const m = why(e);
-    if (/AccessDenied|UnrecognizedClient|InvalidSignature|security token/i.test(m)) return json({ error: "Face matching couldn't sign in to AWS. Check the AWS keys in Supabase secrets." }, 502);
+    if (/AccessDenied|not authorized|UnrecognizedClient|InvalidSignature|security token/i.test(m)) return json({ error: "Face matching couldn't sign in to AWS. Check the AWS keys in Supabase secrets." }, 502);
     if (m === STUDIO_ONLY) return json({ error: m, studio_only: true }, 403);
     return json({ error: m === "Event not found" ? m : "Something went wrong. Please try again." }, m === "Event not found" ? 404 : 500);
   }

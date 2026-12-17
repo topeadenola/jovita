@@ -118,8 +118,11 @@ export function EventJoin() {
       let m = me;
       if (!m) { m = await callDrop("join", { token, first_name: form.first.trim(), channel: form.channel, email: viaWa ? "" : form.email.trim(), whatsapp: viaWa ? sendTo : "", route, consent: route === "selfie" && consent }); setMe(m); }
       if (m.route === "selfie" && shot) {
-        try { await callDrop("selfie", { guest: m.view_token, image: shot.data }); }
+        let r;
+        try { r = await callDrop("selfie", { guest: m.view_token, image: shot.data }); }
         catch (x) { setShot(null); setBusy(false); setProblem(x.message); setStep("selfie"); return; }
+        // Face matching is down: the server switched this guest to a guest code, so show it
+        if (r?.fallback === "code") { setRoute("code"); setStep("code"); setBusy(false); return; }
         setStep("done");
       } else { setRoute("code"); setStep("code"); }
     } catch (x) { setProblem(x.message); }
@@ -128,7 +131,7 @@ export function EventJoin() {
   // After a failed selfie the guest is already signed up: just send the new one
   const resend = async () => {
     setBusy(true); setProblem("");
-    try { await callDrop("selfie", { guest: me.view_token, image: shot.data }); setStep("done"); }
+    try { const r = await callDrop("selfie", { guest: me.view_token, image: shot.data }); if (r?.fallback === "code") { setRoute("code"); setStep("code"); } else setStep("done"); }
     catch (x) { setShot(null); setProblem(x.message); setStep("selfie"); }
     setBusy(false);
   };
@@ -139,7 +142,7 @@ export function EventJoin() {
     consent: "Great! With a selfie, your photos arrive in about 20 minutes. Tap the yellow button to start.",
     shot: "Got it! Happy with this one?",
     details: route === "code" ? "No problem! Without a selfie, your photos arrive in about 45 minutes, because our team matches them by hand." : "Where should I send your photos?",
-    code: "Here's your guest code. Show it to the photographer before your photo.",
+    code: shot ? "The selfie didn't work this time, so here's your guest code instead. Show it to the photographer before your photo." : "Here's your guest code. Show it to the photographer before your photo.",
     done: route === "code" ? `Thank you so much! Your photos are coming by ${viaWa ? "WhatsApp" : "email"} in about 45 minutes.` : `Thank you so much! Your photos are coming by ${viaWa ? "WhatsApp" : "email"} in about 20 minutes.`,
   }[step];
 
