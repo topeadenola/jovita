@@ -345,8 +345,8 @@ export function EventMine() {
         {d.expired ? <><Jo mood="sleep" size={120} /><Say big={big} text={`Hi ${d.first_name}! This photos link has now closed. Please contact ${d.studio} if you still need your photos.`} /></>
           : !photos.length ? <><div className="ed-row"><Jo mood="think" size={72} /><Say big={big} text={`Hi ${d.first_name}! Your photos aren't ready yet. We'll send you a message as soon as they are.`} /></div><p className="ed-quiet">Your guest code is <b>{d.code}</b>.</p></>
           : <>
-            <h1 className="ed-h1">{photos.length === 1 ? "Your photo is here" : `Your ${photos.length} photos are here`}</h1>
-            {d.expires_on && <p className="ed-quiet">Available until {fday(d.expires_on)}</p>}
+            <h1 className="ed-h1">{d.title}</h1>
+            <p className="ed-quiet">{photos.length === 1 ? "Your photo" : `Your ${photos.length} photos`}{d.expires_on ? ` · available until ${fday(d.expires_on)}` : ""}</p>
             <div className="ed-view"><img src={thumbUrl(p.path)} onError={(e) => { if (!e.currentTarget.dataset.full) { e.currentTarget.dataset.full = 1; e.currentTarget.src = mediaUrl(p.path); } }} alt={`Photo ${pic + 1} of ${photos.length}`} /></div>
             {photos.length > 1 && <div className="ed-thumbs">{photos.map((x, i) => (
               <button key={x.id} type="button" aria-label={`Photo ${i + 1}`} aria-pressed={i === pic} className={i === pic ? "on" : ""} onClick={() => setPic(i)}>
