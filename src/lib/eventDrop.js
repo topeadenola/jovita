@@ -35,8 +35,13 @@ export function eventEnds(d) {
 export const stillRunning = (d) => Date.now() < eventEnds(d);
 export const editorInviteLink = (d) => `${location.origin}/events/join/${d.editor_token}`;
 
-export const guestLink = (d, studio, route) => `${studioBase(studio)}/e/${d.token}${route === "code" ? "?route=code" : ""}`;
-export const photosLink = (g, studio) => `${studioBase(studio)}/m/${g.view_token}`;
+// Testing on a Mac (npm run dev only): QR codes and photo links use the Mac's Wi-Fi address (VITE_LAN_ORIGIN in .env.local),
+// so a phone on the same Wi-Fi can open them. Live Jovita always uses the studio's own address.
+const guestBase = (studio) =>
+  import.meta.env.DEV && import.meta.env.VITE_LAN_ORIGIN && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? import.meta.env.VITE_LAN_ORIGIN : studioBase(studio);
+
+export const guestLink = (d, studio, route) => `${guestBase(studio)}/e/${d.token}${route === "code" ? "?route=code" : ""}`;
+export const photosLink = (g, studio) => `${guestBase(studio)}/m/${g.view_token}`;
 
 // WhatsApp: the editor sends the link from the studio's own WhatsApp (no WhatsApp Business API needed).
 // A fixed message, the same every time. Opens WhatsApp (web or app) with it ready to send.
