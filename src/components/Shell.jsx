@@ -18,6 +18,7 @@ import { useActions } from "../lib/actions";
 import Reminders from "./Reminders";
 import { PlanBadge, SideStorage, UpgradeSheet } from "./Upgrade";
 import { loadPlan, planFromStudio } from "../lib/plan";
+import { stillRunning } from "../lib/eventDrop";
 import { AskIcon } from "./Jo";
 import { applyTheme, resolve } from "../lib/theme";
 
@@ -26,7 +27,7 @@ export const useUi = () => useContext(UiCtx);
 
 const NAV = [
   ["/", "Today", "today"], ["/galleries", "Galleries", "image"], ["/inbox", "Inbox", "inbox"], ["/clients", "Clients", "users"],
-  ["/projects", "Projects", "folder"], ["/calendar", "Calendar", "calendar"], ["/bookings", "Bookings", "clock"], ["/money", "Money", "wallet"],
+  ["/projects", "Projects", "folder"], ["/calendar", "Calendar", "calendar"], ["/bookings", "Bookings", "clock"], ["/money", "Money", "wallet"], ["/events", "Event Drop", "camera"],
   ["/settings", "Settings", "settings"],
 ];
 
@@ -45,6 +46,16 @@ export default function Shell({ children }) {
   const [plan, setPlan] = useState(() => planFromStudio(studio));
   const [upgrade, setUpgrade] = useState(false);
   useEffect(() => { loadPlan(studio).then(setPlan); }, [studio.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Event Drop is Studio only. Free and Pro don't see it, unless they still have an event running from their Studio days,
+  // or another studio invited them to edit one.
+  const [dropAccess, setDropAccess] = useState(false);
+  const studioDrop = plan.plan === "studio" || isAdmin;
+  useEffect(() => {
+    if (studioDrop) return;
+    supabase.from("event_drops").select("id,studio_id,event_date,created_at").limit(200)
+      .then(({ data }) => setDropAccess((data || []).some(stillRunning)), () => {});
+  }, [studioDrop, studio.id]);
+  const showDrop = studioDrop || dropAccess;
   const [openInvoice, setOpenInvoice] = useState(null);
   const [sendFirst, setSendFirst] = useState(false); // open the invoice straight on its Send dialog
   const [openGallery, setOpenGallery] = useState(null);
@@ -91,14 +102,14 @@ export default function Shell({ children }) {
   };
 
   return (
-    <UiCtx.Provider value={{ q, setQ, open, openProject, setOpenProject, openAsk: () => setAsk(true), setOpenInvoice: (id) => { setSendFirst(false); setOpenInvoice(id); }, sendInvoice: (id) => { setSendFirst(true); setOpenInvoice(id); }, setOpenGallery, plan, setPlan, openUpgrade: () => setUpgrade(true) }}>
+    <UiCtx.Provider value={{ q, setQ, open, openProject, setOpenProject, openAsk: () => setAsk(true), setOpenInvoice: (id) => { setSendFirst(false); setOpenInvoice(id); }, sendInvoice: (id) => { setSendFirst(true); setOpenInvoice(id); }, setOpenGallery, plan, setPlan, isAdmin, openUpgrade: () => setUpgrade(true) }}>
       <div className="app">
         <aside className="side">
           <div className="brand"><Mark dot="#261433" /><b>{tx("jovita")}</b></div>
           <p className="studio">{studio.name}</p>
           <PlanBadge plan={plan} onOpen={() => setUpgrade(true)} />
           <nav className="nav" aria-label={tx("Main")}>
-            {NAV.map(([to, label, icon]) => (
+            {NAV.filter(([to]) => to !== "/events" || showDrop).map(([to, label, icon]) => (
               <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "active" : "")}>
                 <Icon name={icon} /><span>{tx(label)}</span>
                 {to === "/inbox" && unread > 0 && <span className="badge">{unread}</span>}

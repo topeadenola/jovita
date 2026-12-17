@@ -75,7 +75,7 @@ async function makeVideoThumb(file, max = 1200) {
     return { blob, width: v.videoWidth, height: v.videoHeight };
   } catch { return {}; } finally { URL.revokeObjectURL(url); }
 }
-async function makeThumb(file, max = 1200) {
+export async function makeThumb(file, max = 1200) {
   try {
     const probe = await createImageBitmap(file);
     const scale = Math.min(1, max / Math.max(probe.width, probe.height));

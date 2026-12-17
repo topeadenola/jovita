@@ -24,7 +24,9 @@ export function onStudioHost() {
   if (typeof location === "undefined") return false;
   if (typeof window !== "undefined" && window.__STUDIO_HOST) return true; // for testing
   const h = location.hostname;
-  if (APP_HOSTS.includes(h) || h === "localhost" || h === "127.0.0.1" || /\.(workers|pages)\.dev$/.test(h)) return false;
+  // Home Wi-Fi addresses (192.168.x.x, 10.x.x.x, 172.16–31.x.x) are the app too, so a phone on the same Wi-Fi can test it
+  const lan = /^(192\.168|10)\.\d+\.\d+(\.\d+)?$/.test(h) || /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h);
+  if (APP_HOSTS.includes(h) || h === "localhost" || h === "127.0.0.1" || lan || /\.(workers|pages)\.dev$/.test(h)) return false;
   return true;
 }
 export const hostName = () => (typeof window !== "undefined" && window.__STUDIO_HOST) || location.hostname;

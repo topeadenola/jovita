@@ -1,0 +1,763 @@
+// Event Drop, editor side (inside the Jovita app).
+//   /events             every event, and New event
+//   /events/:id         the event: guests, QR codes, delivery settings, Turn into gallery, Close event
+//   /events/:id/drop    the drop page: drop finished photos, Needs a match, Ready to send, and All uploads
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { supabase } from "../supabase";
+import { useData } from "../lib/data";
+import { useUi } from "../components/Shell";
+import Icon from "../components/Icon";
+import Jo from "../components/Jo";
+import { CloseBtn, Empty, Modal, Pill, Toggle, useToast } from "../components/ui";
+import { makeThumb, thumbPath, thumbUrl } from "../components/GalleryEditor";
+import { mediaPut, mediaRemove, mediaUrl, putSigned } from "../lib/media";
+import { saveFile } from "../lib/saveFile";
+import { tx } from "../lib/i18n";
+import {
+  DEFAULTS, FLAG_LABEL, GUEST_PILL, PHOTO_PILL, callDrop, codePrefix, contactOf, deviceLabel, filesFromDrop, flagsOf, guestLink, guestState, indexLinks,
+  isPhoto, photoState, photosLink, posterBlob, qrData, setDeviceLabel, settingsOf, waLink,
+  STUDIO_ONLY, editorInviteLink, stillRunning, studioOk,
+} from "../lib/eventDrop";
+import { studioBase } from "../lib/links";
+import "../eventdrop.css";
+
+const NEED_SQL = "Event Drop needs update 40 in Supabase first (supabase/RUN-UPDATE-40.sql).";
+const nice = (e) => (/event_drops|event_guests|event_photos|relation .* does not exist|schema cache/i.test(e?.message || "") ? NEED_SQL : e?.message || String(e));
+const fday = (d) => (d ? new Date(d + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+const ftime = (t) => (t ? new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "");
+const mb = (n) => (n / 1024 / 1024).toFixed(1) + " MB";
+const plusDays = (date, n) => { const d = date ? new Date(date + "T12:00:00") : new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
+// WhatsApp guests: open WhatsApp with the message ready (from the studio's own WhatsApp), then record it as sent.
+// window.open runs first, straight from the click, so the browser doesn't block it.
+async function sendOnWhatsApp(g, drop, studio) {
+  window.open(waLink(g, drop, studio), "_blank", "noopener");
+  await callDrop("sent_whatsapp", { guest_ids: [g.id] });
+}
+
+async function every(table, col, val, order = "created_at") {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(table).select("*").eq(col, val).order(order, { ascending: false }).range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
+// One event with its guests, photos and links. Refreshes every 15 s (so two laptops see each other's work)
+// and, while open, asks the server to send any links that are due.
+// usable: the Studio plan (or a Jovita admin), or an event that hasn't ended yet after leaving Studio. Checked by the database.
+// editor: this person was invited to work on another studio's event.
+function useDrop(id) {
+  const { studio } = useData();
+  const [s, setS] = useState({ loading: true });
+  const load = useCallback(async () => {
+    try {
+      const { data: drop, error } = await supabase.from("event_drops").select("*").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!drop) return setS({ loading: false, error: "This event doesn't exist any more." });
+      const [guests, photos, links, u] = await Promise.all([every("event_guests", "drop_id", id), every("event_photos", "drop_id", id), every("event_photo_guests", "drop_id", id),
+        supabase.rpc("event_drop_usable", { p_drop: id })]);
+      const usable = u.error ? true : u.data === true; // before update 40 is run: don't lock anyone out
+      setS({ loading: false, drop, guests, photos, links, usable, editor: drop.studio_id !== studio.id, ...indexLinks(links) });
+    } catch (e) { setS({ loading: false, error: nice(e) }); }
+  }, [id, studio.id]);
+  useEffect(() => {
+    load();
+    const t1 = setInterval(load, 15000);
+    const t2 = setInterval(() => callDrop("tick", { drop_id: id }).then((r) => r?.sent && load()).catch(() => {}), 30000);
+    return () => { clearInterval(t1); clearInterval(t2); };
+  }, [id, load]);
+  return [s, load];
+}
+
+// ---------------------------------------------------------------- plan
+// Free or Pro opening an Event Drop page: a friendly page with an upgrade button, not an error
+export function StudioPlanPage({ ended }) {
+  const ui = useUi();
+  return (
+    <div className="card evx-plan">
+      <Jo mood="hello" size={110} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 520 }}>
+        <p className="eyebrow">{tx("Event Drop")}</p>
+        <h1 className="h-l">{tx("Event Drop is part of the Studio plan")}</h1>
+        {ended && <p>{tx("This event has ended. Your guests' photo links keep working until they expire.")}</p>}
+        <p className="sub">{tx("Guests scan a QR code at your event, take a selfie or get a guest code, and their own photos reach them by email or WhatsApp while the party is still going.")}</p>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-joy" onClick={() => ui?.openUpgrade?.("studio")}><Icon name="star" />{tx("Upgrade to Studio")}</button>
+          <Link className="btn btn-ghost" to="/">{tx("Back to Today")}</Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// An editor opens the invite link the event's owner sent them
+export function EditorJoin() {
+  const { token } = useParams();
+  const nav = useNavigate();
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    callDrop("join_editor", { editor_token: token }).then((r) => nav(`/events/${r.drop_id}/drop`, { replace: true })).catch((e) => setErr(e.message));
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  return err
+    ? <div className="card evx-plan"><Jo mood="oops" size={90} /><div><h1 className="h-l">{tx("This invite didn't work")}</h1><p className="sub">{err}</p><Link to="/">{tx("Back to Today")}</Link></div></div>
+    : <div className="loading">{tx("Opening the drop page…")}</div>;
+}
+
+// ---------------------------------------------------------------- list
+function NewEvent({ onClose }) {
+  const { studio, clients } = useData();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [f, setF] = useState({ title: "", date: new Date().toISOString().slice(0, 10), location: "", client: "", prefix: codePrefix(studio.name) });
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!f.title.trim()) return toast(tx("Give the event a name."));
+    const prefix = f.prefix.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+    if (prefix.length < 2) return toast(tx("The guest code start needs 2 to 4 letters."));
+    setBusy(true);
+    const { data, error } = await supabase.from("event_drops").insert({
+      studio_id: studio.id, title: f.title.trim(), event_date: f.date || null, location: f.location.trim(), client_id: f.client || null,
+      code_prefix: prefix, settings: DEFAULTS, expires_on: plusDays(f.date, DEFAULTS.days_open),
+    }).select("id").single();
+    setBusy(false);
+    if (error) return toast(nice(error));
+    nav(`/events/${data.id}`);
+  };
+  return (
+    <Modal label={tx("New event")} onClose={onClose}>
+      <form style={{ display: "flex", flexDirection: "column", gap: 16 }} onSubmit={submit}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h2 className="h-l">{tx("New event")}</h2><CloseBtn onClick={onClose} /></div>
+        <div className="field"><label htmlFor="ev-t">{tx("Event name")}</label><input id="ev-t" autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={tx("e.g. Kemi and Dayo's wedding")} maxLength={140} /></div>
+        <div className="form-grid">
+          <div className="field"><label htmlFor="ev-d">{tx("Date")}</label><input id="ev-d" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
+          <div className="field"><label htmlFor="ev-l">{tx("Place")}</label><input id="ev-l" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} placeholder={tx("e.g. Lekki, Lagos")} /></div>
+        </div>
+        <div className="form-grid">
+          <div className="field"><label htmlFor="ev-c">{tx("Client (optional)")}</label>
+            <select id="ev-c" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })}>
+              <option value="">{tx("No client yet")}</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></div>
+          <div className="field"><label htmlFor="ev-p">{tx("Guest codes start with")}</label><input id="ev-p" value={f.prefix} onChange={(e) => setF({ ...f, prefix: e.target.value.toUpperCase() })} maxLength={4} /></div>
+        </div>
+        <p className="sub" style={{ fontSize: 13 }}>{tx("Guests get codes like {c}-001. Sign-ups open straight away; you get two QR codes for the set.", { c: f.prefix || "JV" })}</p>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}><button type="button" className="btn btn-ghost" data-dismiss onClick={onClose}>{tx("Cancel")}</button><button className="btn btn-primary" disabled={busy}>{busy ? tx("Creating…") : tx("Create event")}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+export function EventsList() {
+  const ui = useUi();
+  const { studio } = useData();
+  const ok = studioOk(ui);
+  const [list, setList] = useState(null);
+  const [err, setErr] = useState("");
+  const [form, setForm] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const { data, error } = await supabase.from("event_drops").select("*").order("created_at", { ascending: false });
+      if (error) return setErr(nice(error));
+      const counts = await Promise.all(data.map(async (d) => {
+        const [g, p] = await Promise.all([
+          supabase.from("event_guests").select("id", { count: "exact", head: true }).eq("drop_id", d.id),
+          supabase.from("event_photos").select("id", { count: "exact", head: true }).eq("drop_id", d.id),
+        ]);
+        return { ...d, guests: g.count || 0, photos: p.count || 0 };
+      }));
+      setList(counts);
+    })();
+  }, []);
+  // Off Studio: only events still running (from before the downgrade) and events you were invited to edit
+  const shown = list && (ok ? list : list.filter((d) => d.studio_id !== studio.id || stillRunning(d)));
+  if (!ok && list && !shown.length) return <StudioPlanPage />;
+  const href = (d) => (d.studio_id !== studio.id ? `/events/${d.id}/drop` : `/events/${d.id}`);
+  return (
+    <>
+      <div className="head"><div><p className="eyebrow">{tx("Event Drop")}</p><h1 className="h-l">{tx("Photos to guests, on the day")}</h1></div>
+        {ok && <button className="btn btn-primary" onClick={() => setForm(true)}><Icon name="plus" />{tx("New event")}</button>}</div>
+      {!ok && list && shown.some((d) => d.studio_id === studio.id) && (
+        <div className="evx-tip" style={{ alignItems: "center" }}><Jo mood="hello" size={44} /><div style={{ flex: 1 }}><b>{tx("Event Drop is part of the Studio plan")}</b><br />{tx("Events you already made stay open until they end, so guests still get their photos. New events need Studio.")}</div>
+          <button type="button" className="btn btn-joy btn-sm" onClick={() => ui?.openUpgrade?.("studio")}>{tx("Upgrade to Studio")}</button></div>)}
+      {err ? <div className="card"><p className="err">{err}</p></div>
+        : !list ? <div className="loading">{tx("Loading…")}</div>
+        : !shown.length ? <Empty icon="camera" title={tx("No events yet")} text={tx("Guests scan a QR code, take a selfie, and get their own photos by email while the event is still going.")} action={<button className="btn btn-primary" onClick={() => setForm(true)}>{tx("New event")}</button>} />
+        : <div className="evx-cards">{shown.map((d) => (
+          <Link key={d.id} to={href(d)} className="card evx-card">
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b style={{ fontSize: 16 }}>{d.title}</b><Pill c={d.status === "live" ? "p-success" : "p-neutral"}>{d.status === "live" ? tx("Live") : tx("Closed")}</Pill></div>
+            <p className="sub" style={{ fontSize: 13 }}>{[fday(d.event_date), d.location].filter(Boolean).join(" · ")}</p>
+            <p style={{ fontSize: 14 }}>{tx("{g} guests · {p} photos", { g: d.guests, p: d.photos })}{d.gallery_id ? " · " + tx("in a gallery") : ""}{d.studio_id !== studio.id ? " · " + tx("you're an editor") : ""}</p>
+          </Link>))}</div>}
+      {form && <NewEvent onClose={() => setForm(false)} />}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- event page
+function QrCard({ drop, studio }) {
+  const toast = useToast();
+  const [qr, setQr] = useState({});
+  const links = { selfie: guestLink(drop, studio), code: guestLink(drop, studio, "code") };
+  useEffect(() => { Promise.all([qrData(links.selfie, 300), qrData(links.code, 300)]).then(([selfie, code]) => setQr({ selfie, code })).catch(() => {}); }, [links.selfie, links.code]);
+  const posters = async () => {
+    for (const route of ["selfie", "code"]) {
+      const blob = await posterBlob({ studioName: studio.name, title: drop.title, url: links[route], route });
+      await saveFile(blob, `${drop.title} - ${route === "code" ? "no selfie" : "selfie"} QR.png`, "image/png");
+    }
+  };
+  const copy = () => navigator.clipboard?.writeText(`${tx("With a selfie")}: ${links.selfie}\n${tx("No selfie")}: ${links.code}`).then(() => toast(tx("Links copied")), () => toast(links.selfie));
+  return (
+    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <h2 className="h-m" style={{ fontSize: 20 }}>{tx("QR codes for the set")}</h2>
+      <div className="evx-qrs">
+        <div className="evx-qr">{qr.selfie ? <img src={qr.selfie} alt={tx("QR code for guests with a selfie")} /> : null}<b>{tx("Selfie")}</b><span>{tx("About 20 min")}</span></div>
+        <div className="evx-qr alt">{qr.code ? <img src={qr.code} alt={tx("QR code for guests without a selfie")} /> : null}<b>{tx("No selfie")}</b><span>{tx("Guest code")}</span></div>
+      </div>
+      <p className="sub" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{links.selfie}</p>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <button type="button" className="btn btn-primary btn-sm" onClick={posters}><Icon name="download" />{tx("Download posters")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={copy}><Icon name="link" />{tx("Copy links")}</button>
+      </div>
+    </div>
+  );
+}
+
+// Editors: anyone with a Jovita login, on any plan, can use this one event's drop page once they open the invite link
+function Editors({ drop }) {
+  const toast = useToast();
+  const [list, setList] = useState([]);
+  const load = useCallback(() => { supabase.from("event_editors").select("*").eq("drop_id", drop.id).order("created_at").then(({ data }) => setList(data || [])); }, [drop.id]);
+  useEffect(() => { load(); }, [load]);
+  if (!drop.editor_token) return null;
+  const remove = async (e) => { const { error } = await supabase.from("event_editors").delete().eq("drop_id", drop.id).eq("user_id", e.user_id); if (error) toast(nice(error)); else load(); };
+  return (
+    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <h2 className="h-m" style={{ fontSize: 20 }}>{tx("Editors on this event")}</h2>
+      <p className="sub" style={{ fontSize: 14 }}>{tx("Send this link to your editors. They sign in to Jovita (any plan) and get this event's drop page, nothing else.")}</p>
+      {list.map((e) => (
+        <div key={e.user_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 14 }}>
+          <span>{e.label || tx("Editor")}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(e)}><Icon name="x" />{tx("Remove")}</button>
+        </div>))}
+      <button type="button" className="btn btn-secondary" onClick={() => navigator.clipboard?.writeText(editorInviteLink(drop)).then(() => toast(tx("Editor invite link copied")))}><Icon name="link" />{tx("Copy editor invite link")}</button>
+    </div>
+  );
+}
+
+function Settings({ drop, onSaved }) {
+  const toast = useToast();
+  const s = settingsOf(drop);
+  const save = async (patch, extra = {}) => {
+    const { error } = await supabase.from("event_drops").update({ settings: { ...s, ...patch }, updated_at: new Date().toISOString(), ...extra }).eq("id", drop.id);
+    if (error) toast(nice(error)); else onSaved();
+  };
+  const num = (k, min, max) => (e) => { const v = Math.max(min, Math.min(max, Number(e.target.value) || min)); if (v !== s[k]) save({ [k]: v }, k === "days_open" ? { expires_on: plusDays(drop.event_date, v) } : {}); };
+  return (
+    <div className="card">
+      <h2 className="h-m" style={{ fontSize: 20, marginBottom: 6 }}>{tx("Delivery settings")}</h2>
+      <div className="evx-kv"><span>{tx("Send links automatically")}</span><Toggle on={s.auto_send} label={tx("Send links automatically")} onChange={(v) => save({ auto_send: v })} /></div>
+      <div className="evx-kv"><label htmlFor="ev-after">{tx("Minutes after a guest's last photo")}</label><input id="ev-after" type="number" min="0" max="240" defaultValue={s.send_after_minutes} onBlur={num("send_after_minutes", 0, 240)} /></div>
+      <div className="evx-kv"><label htmlFor="ev-conf">{tx("Match confidence (%)")}</label><input id="ev-conf" type="number" min="80" max="99" defaultValue={s.match_threshold} onBlur={num("match_threshold", 80, 99)} /></div>
+      <div className="evx-kv"><label htmlFor="ev-days">{tx("Guest links open for (days)")}</label><input id="ev-days" type="number" min="1" max="365" defaultValue={s.days_open} onBlur={num("days_open", 1, 365)} /></div>
+      <div className="evx-kv"><span>{tx("Tell guests by")}</span><b style={{ textAlign: "right" }}>{tx("Email or WhatsApp, the guest's choice")}</b></div>
+      <p className="sub" style={{ fontSize: 12 }}>{tx("Email links go out on their own. WhatsApp links open in your WhatsApp, ready to send, from the drop page.")}</p>
+      <div className="evx-kv"><span>{tx("Selfies")}</span><b style={{ textAlign: "right" }}>{tx("Deleted once the link is sent, or after 24 hours")}</b></div>
+      {drop.expires_on && <p className="sub" style={{ fontSize: 12, marginTop: 8 }}>{tx("Guest links open until {d}.", { d: fday(drop.expires_on) })}</p>}
+    </div>
+  );
+}
+
+function ToGallery({ drop, total, onClose, onDone }) {
+  const { clients, insert, studio } = useData();
+  const toast = useToast();
+  const [cid, setCid] = useState(drop.client_id || clients[0]?.id || "new");
+  const [nc, setNc] = useState({ name: "", email: "" });
+  const [title, setTitle] = useState(drop.title);
+  const [prog, setProg] = useState(null);
+  const go = async (e) => {
+    e.preventDefault();
+    try {
+      let c = cid;
+      if (c === "new") {
+        if (!nc.name.trim()) return toast(tx("Add the client's name."));
+        c = (await insert("clients", { name: nc.name.trim(), email: nc.email.trim().toLowerCase(), phone: "", city: "", status: "client" })).id;
+      }
+      setProg({ done: 0 });
+      const g = await insert("galleries", { client_id: c, title: title.trim() || drop.title, status: "draft", event_date: drop.event_date || null });
+      let after = null, done = 0, failed = 0;
+      for (;;) {
+        const r = await callDrop("to_gallery", { drop_id: drop.id, gallery_id: g.id, after });
+        done += r.copied; failed += r.failed; setProg({ done });
+        if (r.done || !r.next) break;
+        after = r.next;
+      }
+      if (!drop.client_id) await supabase.from("event_drops").update({ client_id: c }).eq("id", drop.id);
+      toast(failed ? tx("Gallery made with {n} photos ({f} couldn't be copied)", { n: done, f: failed }) : tx("Gallery made with {n} photos", { n: done }), true);
+      onDone(g.id);
+    } catch (x) { setProg(null); toast(nice(x)); }
+  };
+  return (
+    <Modal label={tx("Turn into gallery")} onClose={() => !prog && onClose()}>
+      <form style={{ display: "flex", flexDirection: "column", gap: 16 }} onSubmit={go}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h2 className="h-l">{tx("Turn into gallery")}</h2>{!prog && <CloseBtn onClick={onClose} />}</div>
+        <p className="sub">{tx("Copies the {n} photos into a new gallery on your profile, ready to share with your client. Guests' selfies never go with it (they're never kept).", { n: total })}</p>
+        <div className="field"><label htmlFor="tg-t">{tx("Gallery name")}</label><input id="tg-t" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!!prog} /></div>
+        <div className="field"><label htmlFor="tg-c">{tx("Whose gallery?")}</label>
+          <select id="tg-c" value={cid} onChange={(e) => setCid(e.target.value)} disabled={!!prog}>
+            <option value="new">{tx("+ New client")}</option>
+            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></div>
+        {cid === "new" && <div className="form-grid">
+          <div className="field"><label htmlFor="tg-n">{tx("Client name")}</label><input id="tg-n" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} disabled={!!prog} /></div>
+          <div className="field"><label htmlFor="tg-e">{tx("Client email")}</label><input id="tg-e" type="email" value={nc.email} onChange={(e) => setNc({ ...nc, email: e.target.value })} placeholder={tx("Optional")} disabled={!!prog} /></div>
+        </div>}
+        {prog && <div><div className="evx-bar"><i style={{ width: `${Math.round((prog.done / Math.max(1, total)) * 100)}%` }} /></div><p className="sub" style={{ fontSize: 13, marginTop: 6 }}>{tx("Copying {a} of {b}…", { a: prog.done, b: total })}</p></div>}
+        <p className="sub" style={{ fontSize: 13 }}>{tx("Uses storage on your {plan} plan, like any gallery.", { plan: studio.plan || "free" })}</p>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>{!prog && <button type="button" className="btn btn-ghost" data-dismiss onClick={onClose}>{tx("Cancel")}</button>}<button className="btn btn-primary" disabled={!!prog || !total}>{prog ? tx("Copying…") : tx("Make the gallery")}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+export function EventPage() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { studio, reload } = useData();
+  const { setOpenGallery } = useUi();
+  const toast = useToast();
+  const [s, load] = useDrop(id);
+  const [filter, setFilter] = useState("all");
+  const [gal, setGal] = useState(false);
+  const [del, setDel] = useState(false);
+  const [busy, setBusy] = useState("");
+  // Emailed links must open on the same address as the QR codes (this copy may run somewhere other than the live app)
+  const base = studioBase(studio);
+  useEffect(() => {
+    const d = s.drop;
+    if (!d || !/^https:\/\//.test(base) || settingsOf(d).link_base === base) return;
+    supabase.from("event_drops").update({ settings: { ...(d.settings || {}), link_base: base } }).eq("id", d.id).then(() => {});
+  }, [s.drop?.id, base]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (s.loading) return <div className="loading">{tx("Loading…")}</div>;
+  if (s.error) return <div className="card"><p className="err">{s.error}</p><Link to="/events">{tx("Back to events")}</Link></div>;
+  if (s.editor) return <Navigate to={`/events/${id}/drop`} replace />;
+  if (!s.usable) return <StudioPlanPage ended />;
+  const { drop, guests, photos, byPhoto, byGuest } = s;
+  const gs = guests.map((g) => ({ ...g, state: guestState(g, byGuest.get(g.id)), n: (byGuest.get(g.id) || []).length }));
+  const needs = photos.filter((p) => photoState(p, byPhoto.get(p.id)) === "needs").length;
+  const delivered = gs.filter((g) => g.state === "delivered").length;
+  const selfies = gs.filter((g) => g.route === "selfie").length;
+  const shown = gs.filter((g) => filter === "all" || (filter === "code" ? g.route === "code" : g.state === filter));
+  const send = async (g) => {
+    setBusy(g.id);
+    if (g.channel === "whatsapp") {
+      try { await sendOnWhatsApp(g, drop, studio); toast(tx("WhatsApp opened for {n}. Press send there.", { n: g.first_name })); await load(); }
+      catch (e) { toast(e.message); }
+      return setBusy("");
+    }
+    try { const r = await callDrop("send", { guest_ids: [g.id] }); const v = r.results?.[g.id]; toast(v === "sent" ? tx("Link sent to {n}", { n: g.first_name }) : v || tx("Couldn't send")); await load(); }
+    catch (e) { toast(e.message); }
+    setBusy("");
+  };
+  const flip = async () => {
+    const live = drop.status === "live";
+    const { error } = await supabase.from("event_drops").update({ status: live ? "closed" : "live", closed_at: live ? new Date().toISOString() : null }).eq("id", drop.id);
+    if (error) toast(nice(error)); else { toast(live ? tx("Sign-ups closed. You can still drop and send photos.") : tx("Sign-ups open again")); load(); }
+  };
+  const doDelete = async () => {
+    setBusy("del");
+    try { await callDrop("delete_drop", { drop_id: drop.id }); toast(tx("Event deleted"), true); nav("/events"); }
+    catch (e) {
+      // Without the function: delete the rows and files from here (face data is cleared by the server's 24-hour backstop)
+      if (/isn't deployed/.test(e.message)) {
+        mediaRemove(photos.flatMap((p) => [p.path, thumbPath(p.path)]));
+        const { error } = await supabase.from("event_drops").delete().eq("id", drop.id);
+        if (!error) { toast(tx("Event deleted"), true); return nav("/events"); }
+      }
+      toast(e.message); setBusy("");
+    }
+  };
+  const chips = [["all", tx("All {n}", { n: gs.length })], ["ready", tx("Ready to send")], ["waiting", tx("Waiting for photos")], ["code", tx("No selfie")]];
+  return (
+    <>
+      <div className="head">
+        <div><p className="eyebrow"><Link to="/events" style={{ color: "inherit" }}>{tx("Event Drop")}</Link>{drop.event_date ? " · " + fday(drop.event_date) : ""}{drop.location ? " · " + drop.location : ""}</p><h1 className="h-l">{drop.title}</h1></div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <Pill c={drop.status === "live" ? "p-success" : "p-neutral"}>{drop.status === "live" ? tx("Live · sign-ups open") : tx("Closed")}</Pill>
+          <Link className="btn btn-primary" to={`/events/${drop.id}/drop`}><Icon name="download" />{tx("Open the drop page")}</Link>
+          {drop.gallery_id ? <button className="btn btn-joy" onClick={() => setOpenGallery(drop.gallery_id)}><Icon name="image" />{tx("Open the gallery")}</button>
+            : <button className="btn btn-joy" onClick={() => setGal(true)} disabled={!photos.length}><Icon name="image" />{tx("Turn into gallery")}</button>}
+          <button className="btn btn-secondary" onClick={flip}>{drop.status === "live" ? tx("Close event") : tx("Reopen sign-ups")}</button>
+          <button className="btn btn-ghost" onClick={() => setDel(true)} aria-label={tx("Delete event")} title={tx("Delete event")}><Icon name="trash" /></button>
+        </div>
+      </div>
+      <div className="evx-stats">
+        <div className="evx-stat"><div className="label">{tx("Guests signed up")}</div><div className="val">{gs.length}</div><div className="note">{tx("{a} with selfie · {b} with a guest code", { a: selfies, b: gs.length - selfies })}</div></div>
+        <div className="evx-stat"><div className="label">{tx("Photos uploaded")}</div><div className="val">{photos.length}</div><div className="note">{tx("by {n} laptops", { n: new Set(photos.map((p) => p.uploaded_by)).size })}</div></div>
+        <div className="evx-stat hl"><div className="label">{tx("Guests delivered")}</div><div className="val">{delivered}</div><div className="note">{tx("photos link sent")}</div></div>
+        <div className="evx-stat"><div className="label">{tx("Need a hand match")}</div><div className="val">{needs}</div><div className="note">{needs ? <Link to={`/events/${drop.id}/drop?tab=all&f=needs`}>{tx("on the drop page")}</Link> : tx("All clear")}</div></div>
+      </div>
+      <div className="evx-grid">
+        <div className="card" style={{ padding: "20px 0 8px", display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "0 20px" }}>
+            <h2 className="h-m" style={{ fontSize: 22 }}>{tx("Guests")}</h2>
+            <div className="evx-chips" role="group" aria-label={tx("Filter guests")}>{chips.map(([k, l]) => <button key={k} type="button" className="evx-chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}</div>
+          </div>
+          {!gs.length ? <p className="sub" style={{ padding: "8px 20px 16px" }}>{tx("No guests yet. Put the QR posters up, then scan one yourself to test.")}</p> : (
+            <div className="evx-table"><table>
+              <thead><tr><th>{tx("Guest")}</th><th>{tx("Code")}</th><th>{tx("Signed up")}</th><th>{tx("Route")}</th><th>{tx("Photos")}</th><th>{tx("Status")}</th><th /></tr></thead>
+              <tbody>{shown.map((g) => { const [label, c] = GUEST_PILL[g.state]; return (
+                <tr key={g.id}>
+                  <td><b>{g.first_name}</b><div className="sub" style={{ fontSize: 12 }}>{contactOf(g)}</div></td><td>{g.code}</td><td>{ftime(g.created_at)}</td>
+                  <td>{g.route === "selfie" ? (g.face_id ? tx("Selfie") : g.selfie_deleted_at ? tx("Selfie (deleted)") : tx("Selfie (not taken)")) : tx("No selfie")}</td>
+                  <td>{g.n}</td>
+                  <td><span title={g.send_error || ""}><Pill c={c}>{tx(label)}</Pill></span></td>
+                  <td style={{ display: "flex", gap: 6 }}>
+                    {g.n > 0 && <button type="button" className="btn btn-secondary btn-sm" disabled={busy === g.id} onClick={() => send(g)}>{busy === g.id ? tx("Sending…") : g.channel === "whatsapp" ? (g.state === "delivered" ? tx("WhatsApp again") : tx("Send on WhatsApp")) : g.state === "delivered" ? tx("Resend") : tx("Send now")}</button>}
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigator.clipboard?.writeText(photosLink(g, studio)).then(() => toast(tx("Guest's photos link copied")))} aria-label={tx("Copy {n}'s photos link", { n: g.first_name })} title={tx("Copy photos link")}><Icon name="link" /></button>
+                  </td>
+                </tr>); })}</tbody>
+            </table></div>
+          )}
+          <p className="sub" style={{ fontSize: 12, padding: "4px 20px 8px" }}>{tx("Selfies are never shown here. Jovita keeps only the face data needed to match, and deletes it once the guest's link is sent.")}</p>
+        </div>
+        <div className="evx-side">
+          <div className="evx-make">
+            <h2 className="h-m" style={{ fontSize: 20 }}>{drop.gallery_id ? tx("This event is a gallery") : tx("Make a gallery from this event")}</h2>
+            <p style={{ fontSize: 14 }}>{drop.gallery_id ? tx("The photos were copied into a gallery. Photos you drop after that stay here.") : tx("Copies the {n} photos into a new gallery on your profile, ready to share with your client. Guests' selfies never go with it.", { n: photos.length })}</p>
+            <button type="button" className="btn btn-primary" disabled={!photos.length && !drop.gallery_id} onClick={() => (drop.gallery_id ? setOpenGallery(drop.gallery_id) : setGal(true))}>{drop.gallery_id ? tx("Open the gallery") : tx("Turn into gallery")}</button>
+            {drop.gallery_id && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGal(true)}>{tx("Copy again into a new gallery")}</button>}
+          </div>
+          <QrCard drop={drop} studio={studio} />
+          <Editors drop={drop} />
+          <Settings drop={drop} onSaved={load} />
+          <div className="evx-tip"><Jo mood="hello" size={44} /><div><b>{tx("Test it first")}</b><br />{tx("Scan the selfie QR with your own phone, sign up with your email, then drop a photo of yourself on the drop page. Your link should arrive a couple of minutes later.")}</div></div>
+        </div>
+      </div>
+      {gal && <ToGallery drop={drop} total={photos.length} onClose={() => setGal(false)} onDone={async (gid) => { setGal(false); await Promise.all([load(), reload()]); setOpenGallery(gid); }} />}
+      {del && (
+        <Modal label={tx("Delete event")} onClose={() => !busy && setDel(false)}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h2 className="h-l">{tx("Delete \"{name}\"?", { name: drop.title })}</h2><CloseBtn onClick={() => setDel(false)} /></div>
+            <p className="sub">{tx("The event, its {g} guests, {p} photos and every guest's photos link are deleted for good. A gallery you made from it stays.", { g: gs.length, p: photos.length })}</p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}><button type="button" className="btn btn-ghost" onClick={() => setDel(false)}>{tx("Cancel")}</button><button type="button" className="btn btn-danger" disabled={!!busy} onClick={doDelete}><Icon name="trash" />{busy ? tx("Deleting…") : tx("Delete event")}</button></div>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- drop page
+function GuestSelect({ guests, value, onChange, id, label }) {
+  const sorted = useMemo(() => [...guests].sort((a, b) => a.first_name.localeCompare(b.first_name)), [guests]);
+  return (
+    <select id={id} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{tx("Pick a guest…")}</option>
+      {sorted.map((g) => <option key={g.id} value={g.id}>{g.first_name} · {g.code}</option>)}
+    </select>
+  );
+}
+
+function Pic({ p, className }) {
+  return p.has_thumb === false ? <img className={className} src={mediaUrl(p.path)} alt="" loading="lazy" /> : <img className={className} src={thumbUrl(p.path)} alt="" loading="lazy" onError={(e) => { if (!e.currentTarget.dataset.full) { e.currentTarget.dataset.full = 1; e.currentTarget.src = mediaUrl(p.path); } }} />;
+}
+
+export function DropPage() {
+  const { id } = useParams();
+  const { studio } = useData();
+  const toast = useToast();
+  const [s, load] = useDrop(id);
+  const qs = new URLSearchParams(location.search);
+  const [view, setView] = useState(qs.get("tab") === "all" ? "all" : "drop");
+  const [me, setMe] = useState(deviceLabel());
+  const [batch, setBatch] = useState([]);
+  const [over, setOver] = useState(false);
+  const [pickG, setPickG] = useState({});
+  const [checking, setChecking] = useState(false);
+  const [who, setWho] = useState("team");
+  const [filter, setFilter] = useState(qs.get("f") || "all");
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(60);
+  const [sel, setSel] = useState(null);
+  const [addG, setAddG] = useState("");
+  const [sending, setSending] = useState("");
+  const input = useRef(null);
+  const reloadSoon = useRef(null);
+  const soon = () => { clearTimeout(reloadSoon.current); reloadSoon.current = setTimeout(load, 800); };
+  useEffect(() => () => clearTimeout(reloadSoon.current), []);
+
+  if (s.loading) return <div className="loading">{tx("Loading…")}</div>;
+  if (s.error) return <div className="card"><p className="err">{s.error}</p><Link to="/events">{tx("Back to events")}</Link></div>;
+  if (!s.usable) return s.editor
+    ? <div className="card evx-plan"><Jo mood="sleep" size={90} /><div><h1 className="h-l">{tx("This event has ended")}</h1><p className="sub">{tx("The drop page is closed. Guests' photo links keep working until they expire.")}</p><Link to="/">{tx("Back to Today")}</Link></div></div>
+    : <StudioPlanPage ended />;
+  const { drop, guests, photos, byPhoto, byGuest } = s;
+  const gName = (gid) => { const g = guests.find((x) => x.id === gid); return g ? `${g.first_name} · ${g.code}` : tx("Removed guest"); };
+  const label = me || (s.editor ? studio.name : tx("This laptop"));
+  const st = settingsOf(drop);
+
+  // ----- upload -----
+  const upload = async (raw) => {
+    const files = raw.filter(isPhoto);
+    if (raw.length && !files.length) return toast(tx("Only JPEG, PNG or WebP photos, please."));
+    if (raw.length > files.length) toast(tx("{n} files skipped (only JPEG, PNG or WebP).", { n: raw.length - files.length }));
+    const rows = files.map((f) => ({ key: f.name + f.size + Math.random(), name: f.name, size: f.size, url: URL.createObjectURL(f), pct: 0, state: "wait", result: "" }));
+    setBatch((b) => [...b, ...rows]);
+    const set = (i, patch) => setBatch((b) => b.map((x) => (x.key === rows[i].key ? { ...x, ...patch } : x)));
+    let next = 0;
+    const worker = async () => {
+      while (next < files.length) {
+        const i = next++, f = files[i];
+        set(i, { state: "up" });
+        try {
+          const ext = (f.name.split(".").pop() || "jpg").toLowerCase();
+          const t = await makeThumb(f);
+          const prog = (n) => set(i, { pct: Math.round((n / f.size) * 95) });
+          let path, ups;
+          if (s.editor) {
+            // An invited editor: the server signs upload links into the owner's event folder
+            const fx = (await callDrop("sign_upload", { drop_id: drop.id, files: [{ ext, thumb: !!t.blob }] })).files[0];
+            path = fx.path;
+            ups = [putSigned(fx.url, f, f.type || "image/jpeg", prog)];
+            if (t.blob && fx.thumb_url) ups.push(putSigned(fx.thumb_url, t.blob, "image/jpeg"));
+          } else {
+            path = `${drop.studio_id}/events/${drop.id}/${crypto.randomUUID()}.${ext}`;
+            ups = [mediaPut(path, f, f.type || "image/jpeg", prog)];
+            if (t.blob) ups.push(mediaPut(thumbPath(path), t.blob, "image/jpeg"));
+          }
+          const [r1, r2] = await Promise.all(ups);
+          if (r1.error || r2?.error) throw r1.error || r2.error;
+          const { data: row, error } = await supabase.from("event_photos").insert({ drop_id: drop.id, studio_id: drop.studio_id, path, name: f.name, bytes: f.size + (t.blob?.size || 0), width: t.width, height: t.height, has_thumb: !!t.blob, uploaded_by: label }).select("id").single();
+          if (error) throw error;
+          set(i, { state: "match", pct: 100 });
+          let result = "";
+          try { const r = await callDrop("match", { photo_ids: [row.id] }); const v = r.results?.[row.id]; result = typeof v === "number" ? (v ? "matched:" + v : "needs") : "needs"; }
+          catch { result = "needs"; }
+          set(i, { state: "done", result, id: row.id });
+          soon();
+        } catch (e) { set(i, { state: "fail", result: e.message }); }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
+    load();
+  };
+  const onDrop = async (e) => { e.preventDefault(); setOver(false); upload(await filesFromDrop(e.dataTransfer)); };
+
+  // ----- matching by hand -----
+  const assign = async (pid, gid) => {
+    if (!gid) return toast(tx("Pick a guest first."));
+    const { error } = await supabase.from("event_photo_guests").upsert({ photo_id: pid, guest_id: gid, drop_id: drop.id, studio_id: drop.studio_id, how: "hand" }, { onConflict: "photo_id,guest_id", ignoreDuplicates: true });
+    if (error) return toast(nice(error));
+    await supabase.from("event_photos").update({ match_state: "done", note: "" }).eq("id", pid);
+    setPickG((m) => ({ ...m, [pid]: "" })); setAddG(""); load();
+  };
+  const clearFlags = async (pid) => { const { error } = await supabase.from("event_photos").update({ flags: [] }).eq("id", pid); if (error) toast(nice(error)); else load(); };
+  const unlink = async (pid, gid) => { const { error } = await supabase.from("event_photo_guests").delete().eq("photo_id", pid).eq("guest_id", gid); if (error) toast(nice(error)); else load(); };
+  const removePhoto = async (p) => {
+    if (s.editor) { try { await callDrop("remove_photo", { photo_id: p.id }); setSel(null); toast(tx("Photo removed")); load(); } catch (e) { toast(e.message); } return; }
+    const { error } = await supabase.from("event_photos").delete().eq("id", p.id);
+    if (error) return toast(nice(error));
+    mediaRemove([p.path, thumbPath(p.path)]); setSel(null); toast(tx("Photo removed")); load();
+  };
+  const all = photos.map((p) => ({ ...p, state: photoState(p, byPhoto.get(p.id)), ls: byPhoto.get(p.id) || [] }));
+  const needList = all.filter((p) => p.state === "needs");
+  const checkAgain = async () => {
+    setChecking(true);
+    const ids = needList.map((p) => p.id);
+    for (let i = 0; i < ids.length; i += 5) { try { await callDrop("match", { photo_ids: ids.slice(i, i + 5) }); } catch (e) { toast(e.message); break; } }
+    setChecking(false); load();
+  };
+
+  // ----- sending -----
+  const ready = guests.map((g) => ({ ...g, ls: byGuest.get(g.id) || [] })).map((g) => ({ ...g, state: guestState(g, g.ls) })).filter((g) => g.state === "ready" || g.state === "problem");
+  const dueIn = (g) => {
+    const last = Math.max(...g.ls.filter((l) => !l.sent_at).map((l) => new Date(l.created_at).getTime()));
+    const sec = Math.round((last + st.send_after_minutes * 60000 - Date.now()) / 1000);
+    return sec > 0 ? tx("sends in {m} min {s} s", { m: Math.floor(sec / 60), s: sec % 60 }) : tx("sending soon");
+  };
+  const sendWa = async (g) => {
+    setSending(g.id);
+    try { await sendOnWhatsApp(g, drop, studio); toast(tx("WhatsApp opened for {n}. Press send there.", { n: g.first_name })); }
+    catch (e) { toast(e.message); }
+    setSending(""); load();
+  };
+  const sendNow = async (gid) => {
+    setSending(gid);
+    try { const r = await callDrop("send", { guest_ids: [gid] }); const v = r.results?.[gid]; toast(v === "sent" ? tx("Link sent") : v || tx("Couldn't send")); }
+    catch (e) { toast(e.message); }
+    setSending(""); load();
+  };
+
+  // ----- all uploads -----
+  const scope = who === "mine" ? all.filter((p) => p.uploaded_by === label) : all;
+  const inF = (p, k) => (k === "all" ? true : k === "needs" ? p.state === "needs" || p.state === "checking" : k === "flagged" ? flagsOf(p).length > 0 : p.state === k);
+  const count = (k) => scope.filter((p) => inF(p, k)).length;
+  const ql = q.trim().toLowerCase();
+  const list = scope.filter((p) => inF(p, filter)
+    && (!ql || p.name.toLowerCase().includes(ql) || p.ls.some((l) => gName(l.guest_id).toLowerCase().includes(ql))));
+  const selP = all.find((p) => p.id === sel) || null;
+
+  const done = batch.filter((b) => b.state === "done");
+  const bytes = batch.reduce((n, b) => n + b.size, 0);
+  const matchedN = done.filter((b) => b.result.startsWith("matched")).length;
+
+  return (
+    <>
+      <div className="head">
+        <div><p className="eyebrow"><Link to="/events" style={{ color: "inherit" }}>{tx("Event Drop")}</Link> › {s.editor ? drop.title : <Link to={`/events/${drop.id}`} style={{ color: "inherit" }}>{drop.title}</Link>}</p>
+          <h1 className="h-l">{view === "drop" ? tx("Drop finished photos") : tx("All uploads")}</h1></div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <label className="sub" style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}>{tx("This laptop is")}
+            <input value={me} placeholder={tx("e.g. Laptop A")} onChange={(e) => { setMe(e.target.value); setDeviceLabel(e.target.value); }} style={{ width: 120, height: 36, border: "1px solid var(--line-strong)", borderRadius: 8, padding: "0 8px", background: "var(--surface)" }} /></label>
+          <div className="evx-seg" role="group" aria-label={tx("View")}>
+            <button type="button" aria-pressed={view === "drop"} onClick={() => setView("drop")}>{tx("Drop photos")}</button>
+            <button type="button" aria-pressed={view === "all"} onClick={() => setView("all")}>{tx("All uploads")} ({photos.length})</button>
+          </div>
+        </div>
+      </div>
+
+      {view === "drop" && (
+        <div className="evx-grid">
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+            <div className={`evx-drop${over ? " over" : batch.length && batch.every((b) => b.state === "done") ? " ok" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
+              <Jo mood="hello" size={110} />
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 380 }}>
+                <h2>{tx("Drag JPEGs or a whole folder here")}</h2>
+                <p className="sub">{tx("Jo matches each photo to its guest as it lands. Group shots go to everyone in them. Guest code cards in the picture are read too, and blurry or eyes-closed shots are flagged for you to check.")}</p>
+                <div><button type="button" className="btn btn-primary" onClick={() => input.current?.click()}><Icon name="plus" />{tx("Choose files")}</button></div>
+                <input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
+              </div>
+            </div>
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", paddingBottom: 8 }}>
+                <h2 className="h-m" style={{ fontSize: 22 }}>{tx("This batch")}</h2>
+                <span className="sub" style={{ fontSize: 14 }}>{batch.length ? tx(batch.length === 1 ? "{n} file · {mb} · {a} matched, {b} to check" : "{n} files · {mb} · {a} matched, {b} to check", { n: batch.length, mb: mb(bytes), a: matchedN, b: done.length - matchedN }) : tx("Waiting for files")}</span>
+              </div>
+              {!batch.length && <p className="sub" style={{ fontSize: 14, padding: "12px 0" }}>{tx("Nothing uploaded yet from this laptop. Drop files above to see each one match.")}</p>}
+              {[...batch].reverse().map((b) => (
+                <div key={b.key} className="evx-file">
+                  <img src={b.url} alt="" />
+                  <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>{b.name}</div>
+                    <div className="evx-bar"><i style={{ width: `${b.pct}%` }} /></div>
+                    <div className="sub" style={{ fontSize: 13, marginTop: 4 }}>{mb(b.size)} · {b.state === "wait" ? tx("waiting") : b.state === "up" ? tx("uploading") : b.state === "match" ? tx("finding faces…") : b.state === "fail" ? tx("didn't upload: {e}", { e: b.result }) : tx("uploaded")}</div>
+                  </div>
+                  {b.state === "done" && (b.result.startsWith("matched")
+                    ? <Pill c="p-success">{(byPhoto.get(b.id) || []).map((l) => gName(l.guest_id).split(" · ")[0]).join(", ") || tx("Matched")}</Pill>
+                    : <Pill c="p-warning">{tx("Needs a match")}</Pill>)}
+                  {b.state === "done" && (() => { const fp = photos.find((x) => x.id === b.id); return flagsOf(fp).length ? <span className="evx-flag inline">{flagsOf(fp).map((f) => tx(FLAG_LABEL[f])).join(" · ")}</span> : null; })()}
+                  {b.state === "fail" && <Pill c="p-danger">{tx("Failed")}</Pill>}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="evx-side">
+            <div className="card" style={{ border: "2px solid var(--marigold)", display: "flex", flexDirection: "column", gap: 12 }}>
+              <h2 className="h-m" style={{ fontSize: 20 }}>{tx("Needs a match · {n}", { n: needList.length })}</h2>
+              <p className="sub" style={{ fontSize: 14 }}>{tx("Pick the guest by name or guest code. Photos with no clear face, or of guests without a selfie, land here.")}</p>
+              {needList.slice(0, 25).map((p) => (
+                <div key={p.id} className="evx-match">
+                  <a href={mediaUrl(p.path)} target="_blank" rel="noreferrer" aria-label={tx("Open {n}", { n: p.name })}><Pic p={p} /></a>
+                  <div style={{ flex: "1 1 120px", minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 14, overflowWrap: "anywhere" }}>{p.name}</div><div className="sub" style={{ fontSize: 13 }}>{p.note || tx("No guest found")}</div></div>
+                  <GuestSelect guests={guests} value={pickG[p.id] || ""} onChange={(v) => setPickG((m) => ({ ...m, [p.id]: v }))} label={tx("Choose guest for {n}", { n: p.name })} />
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => assign(p.id, pickG[p.id])}>{tx("Assign")}</button>
+                </div>
+              ))}
+              {needList.length > 25 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setView("all"); setFilter("needs"); }}>{tx("See all {n}", { n: needList.length })}</button>}
+              {!needList.length ? <p style={{ fontSize: 14, color: "var(--success)", fontWeight: 600 }}>{tx("All photos matched.")}</p>
+                : <button type="button" className="btn btn-secondary btn-sm" disabled={checking} onClick={checkAgain}>{checking ? tx("Checking…") : tx("Check again (new selfies may have come in)")}</button>}
+            </div>
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <h2 className="h-m" style={{ fontSize: 20 }}>{tx("Ready to send")}</h2>
+              <p className="sub" style={{ fontSize: 14 }}>{st.auto_send ? tx("Auto-send is on: each email guest gets their link {m} minutes after their last photo. WhatsApp guests: press Send on WhatsApp.", { m: st.send_after_minutes }) : tx("Auto-send is off: press Send for each guest.")}</p>
+              {!ready.length && <p className="sub" style={{ fontSize: 14 }}>{tx("Nobody waiting.")}</p>}
+              {ready.map((g) => (
+                <div key={g.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, borderTop: "1px solid var(--line)", paddingTop: 10, fontSize: 14 }}>
+                  <div><b>{g.first_name}</b><div className="sub" style={{ fontSize: 13 }}>{g.state === "problem" ? tx("Couldn't send: {e}", { e: g.send_error }) : `${g.ls.length === 1 ? tx("1 photo") : tx("{n} photos", { n: g.ls.length })} · ${g.route === "code" ? tx("no selfie") : tx("selfie")}${g.channel === "whatsapp" ? " · " + tx("WhatsApp") : st.auto_send ? " · " + dueIn(g) : ""}`}</div></div>
+                  {g.channel === "whatsapp"
+                    ? <button type="button" className="btn btn-primary btn-sm" disabled={sending === g.id || !g.whatsapp} onClick={() => sendWa(g)}>{sending === g.id ? tx("Opening…") : tx("Send on WhatsApp")}</button>
+                    : <button type="button" className="btn btn-primary btn-sm" disabled={sending === g.id || !g.email} onClick={() => sendNow(g.id)}>{sending === g.id ? tx("Sending…") : tx("Send now")}</button>}
+                </div>
+              ))}
+            </div>
+            <div className="evx-tip"><div><b>{tx("How to export")}</b><br />{tx("JPEG, long edge about 3,000 px, sRGB. Keep the original file names.")}</div></div>
+          </div>
+        </div>
+      )}
+
+      {view === "all" && (
+        <>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <div className="evx-seg" role="group" aria-label={tx("Whose uploads")}>
+              <button type="button" aria-pressed={who === "mine"} onClick={() => setWho("mine")}>{tx("My uploads")}</button>
+              <button type="button" aria-pressed={who === "team"} onClick={() => setWho("team")}>{tx("Whole team")}</button>
+            </div>
+          </div>
+          <div className="evx-stats">
+            <div className="evx-stat"><div className="label">{who === "mine" ? tx("You uploaded") : tx("Team uploaded")}</div><div className="val">{scope.length}</div><div className="note">{who === "mine" ? tx("of {n} for this event", { n: photos.length }) : tx("{n} laptops", { n: new Set(photos.map((p) => p.uploaded_by)).size })}</div></div>
+            <div className="evx-stat"><div className="label">{tx("Matched, not sent")}</div><div className="val" style={{ color: "var(--info)" }}>{count("matched")}</div><div className="note">{tx("Send on their own")}</div></div>
+            <div className="evx-stat"><div className="label">{tx("Sent to guests")}</div><div className="val" style={{ color: "var(--success)" }}>{count("sent")}</div><div className="note">{tx("In their links")}</div></div>
+            <div className="evx-stat"><div className="label">{tx("Needs a match")}</div><div className="val" style={{ color: "var(--warning)" }}>{count("needs")}</div><div className="note">{count("needs") ? tx("Waiting for you") : tx("All clear")}</div></div>
+          </div>
+          <div className="evx-grid">
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <div className="evx-chips" role="group" aria-label={tx("Filter photos")}>
+                  {[["all", tx("All {n}", { n: scope.length })], ["needs", tx("Needs a match {n}", { n: count("needs") })], ["matched", tx("Matched, not sent {n}", { n: count("matched") })], ["sent", tx("Sent {n}", { n: count("sent") })], ["flagged", tx("Blurry or eyes closed {n}", { n: count("flagged") })]].map(([k, l]) => (
+                    <button key={k} type="button" className="evx-chip" aria-pressed={filter === k} onClick={() => { setFilter(k); setShown(60); }}>{l}</button>))}
+                </div>
+                <label className="search" style={{ minWidth: 220 }}><Icon name="search" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Search guest, code or file")} aria-label={tx("Search guest, code or file")} /></label>
+              </div>
+              {!list.length ? <p className="sub" style={{ fontSize: 14, padding: "12px 0" }}>{tx("No photos here yet.")}</p> : (
+                <div className="evx-tiles">{list.slice(0, shown).map((p) => { const [pl, pc] = PHOTO_PILL[p.state]; const names = p.ls.map((l) => gName(l.guest_id).split(" · ")[0]); return (
+                  <button key={p.id} type="button" className={`evx-tile${sel === p.id ? " on" : ""}`} onClick={() => { setSel(p.id); setAddG(""); }} aria-label={`${p.name}, ${names.join(", ") || tx("not matched yet")}, ${tx(pl)}`}>
+                    <div className="pic"><Pic p={p} /><Pill c={pc}>{tx(pl)}</Pill>{flagsOf(p).length > 0 && <span className="evx-flag">{flagsOf(p).map((f) => tx(FLAG_LABEL[f])).join(" · ")}</span>}</div>
+                    <div className="who">{names.join(", ") || tx("Not matched yet")}</div>
+                    <div className="meta">{p.name} · {ftime(p.created_at)}</div>
+                  </button>); })}</div>
+              )}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: 14 }} className="sub">
+                <span>{tx("Showing {a} of {b}, newest first", { a: Math.min(shown, list.length), b: list.length })}</span>
+                {shown < list.length && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShown((n) => n + 60)}>{tx("Load more")}</button>}
+              </div>
+            </div>
+            <div className="evx-side">
+              {selP ? (() => { const [pl, pc] = PHOTO_PILL[selP.state]; return (
+                <div className="card evx-sel" style={{ border: "2px solid var(--marigold)", display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div className="big"><Pic p={selP} /></div>
+                  <div><b style={{ fontSize: 18 }}>{selP.ls.map((l) => gName(l.guest_id)).join(", ") || tx("Not matched yet")}</b><div className="sub" style={{ fontSize: 14 }}>{selP.name} · {mb(selP.bytes)}</div></div>
+                  <div className="evx-dl">
+                    <span>{tx("Status")}</span><span><Pill c={pc}>{tx(pl)}</Pill></span>
+                    <span>{tx("Uploaded")}</span><span>{ftime(selP.created_at)} · {selP.uploaded_by || tx("a laptop")}</span>
+                    <span>{tx("Matched by")}</span><span>{selP.ls.length ? selP.ls.map((l) => (l.how === "face" ? tx("Face match, {n}%", { n: l.similarity }) : l.how === "code" ? tx("Guest code") : tx("By hand"))).join(", ") : selP.note || tx("Waiting for you")}</span>
+                    <span>{tx("Sent")}</span><span>{selP.ls.some((l) => l.sent_at) ? ftime(selP.ls.find((l) => l.sent_at).sent_at) : tx("Not yet")}</span>
+                    {flagsOf(selP).length > 0 && <><span>{tx("Check")}</span><span style={{ color: "var(--warning)", fontWeight: 600 }}>{flagsOf(selP).map((f) => tx(FLAG_LABEL[f])).join(" · ")}</span></>}
+                  </div>
+                  {flagsOf(selP).length > 0 && <button type="button" className="btn btn-secondary btn-sm" onClick={() => clearFlags(selP.id)}><Icon name="check" />{tx("Looks fine, clear the flag")}</button>}
+                  {selP.ls.map((l) => (
+                    <div key={l.guest_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 14 }}>
+                      <span>{gName(l.guest_id)}</span>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => unlink(selP.id, l.guest_id)}><Icon name="x" />{tx("Not them")}</button>
+                    </div>))}
+                  <div className="evx-match" style={{ borderTop: 0, paddingTop: 0 }}>
+                    <GuestSelect guests={guests} value={addG} onChange={setAddG} id="evx-add" label={tx("Add a guest to this photo")} />
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => assign(selP.id, addG)}>{selP.ls.length ? tx("Add guest") : tx("Assign")}</button>
+                  </div>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => removePhoto(selP)}><Icon name="trash" />{tx("Remove photo")}</button>
+                  <p className="sub" style={{ fontSize: 13 }}>{tx("A photo that's already sent stays in the guest's link until you remove it here.")}</p>
+                </div>); })()
+                : <div className="evx-tip"><Jo mood="hello" size={44} /><div><b>{tx("Jo's tip")}</b><br />{tx("Tap a photo to see who's in it. Clear the Needs a match ones, then the whole event can become a gallery from the event page.")}</div></div>}
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

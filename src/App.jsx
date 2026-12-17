@@ -26,6 +26,8 @@ import { onStudioHost } from "./lib/links";
 import { SpotlightList, SpotlightPost } from "./pages/Spotlight";
 import { LeaveGuard } from "./lib/unsaved";
 import { applyTheme, getSaved } from "./lib/theme";
+import { EventsList, EventPage, DropPage, EditorJoin } from "./pages/Events";
+import { EventJoin, EventMine } from "./pages/EventGuest";
 
 function Studio() {
   const { loading, error, studio } = useData();
@@ -34,6 +36,12 @@ function Studio() {
   useEffect(() => { if (studio?.language && studio.language !== lang) change(studio.language, { persist: false, auto: true }); }, [studio?.language]); // eslint-disable-line react-hooks/exhaustive-deps
   // The studio's appearance follows you between devices
   useEffect(() => { if (studio?.theme && studio.theme !== getSaved()) applyTheme(studio.theme); }, [studio?.theme]);
+  const go = useNavigate();
+  useEffect(() => {
+    if (loading) return;
+    let to = null; try { to = sessionStorage.getItem("jovita-after-login"); sessionStorage.removeItem("jovita-after-login"); } catch { /* ignore */ }
+    if (to && /^\/events\/join\/[0-9a-f-]{36}$/i.test(to)) go(to, { replace: true });
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) return <div className="loading">{tx("Loading your studio…")}</div>;
   if (error) return <div className="loading"><p className="err">{error}</p></div>;
   if (studio.suspended) return <div className="loading"><div className="empty"><b style={{ color: "var(--ink)" }}>{tx("Your studio is paused")}</b><p>{tx("Please contact Jovita support to switch it back on. Your clients' links still work.")}</p><button className="btn btn-secondary" onClick={() => supabase.auth.signOut({ scope: "local" })}>{tx("Sign out")}</button></div></div>;
@@ -50,6 +58,10 @@ function Studio() {
         <Route path="/money" element={<Money />} />
         <Route path="/accounting" element={<Navigate to="/money" replace />} />
         <Route path="/galleries" element={<Galleries />} />
+        <Route path="/events" element={<EventsList />} />
+        <Route path="/events/join/:token" element={<EditorJoin />} />
+        <Route path="/events/:id" element={<EventPage />} />
+        <Route path="/events/:id/drop" element={<DropPage />} />
         <Route path="/templates" element={<Navigate to="/settings?tab=templates" replace />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -71,6 +83,8 @@ function ToSite() {
 function SignedOut() {
   const { pathname } = useLocation();
   useEffect(() => { markSignedIn(false); if (pathname === "/") window.location.replace(siteUrl("/")); if (pathname.startsWith("/admin")) window.location.replace("/admin/"); }, [pathname]);
+  // An editor invite opened while signed out: come back to it after signing in
+  if (pathname.startsWith("/events/join/")) { try { sessionStorage.setItem("jovita-after-login", pathname); } catch { /* private window */ } }
   return pathname === "/" ? <div className="loading">{tx("Loading…")}</div> : <Navigate to="/login" replace />;
 }
 
@@ -82,7 +96,8 @@ function markSignedIn(on) {
 
 export default function App() {
   // A studio's own address only shows their client pages
-  if (onStudioHost()) return <StudioSite />;
+  // Event Drop guest pages work on the studio's own address too (the QR codes use it)
+  if (onStudioHost() && !/^\/(e|m)\//.test(location.pathname)) return <StudioSite />;
   return <JovitaApp />;
 }
 
@@ -111,6 +126,8 @@ function JovitaApp() {
       <Route path="/g/:token" element={<ClientGallery />} />
       <Route path="/i/:token" element={<InvoiceView />} />
       <Route path="/cs/:token" element={<CallSheetPage />} />
+      <Route path="/e/:token" element={<EventJoin />} />
+      <Route path="/m/:token" element={<EventMine />} />
       {["/about", "/help", "/privacy", "/pricing"].map((p) => <Route key={p} path={p} element={<ToSite />} />)}
       <Route path="/spotlight" element={<SpotlightList />} />
       <Route path="/spotlight/:slug" element={<SpotlightPost />} />

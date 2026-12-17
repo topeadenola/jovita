@@ -1,0 +1,314 @@
+// Event Drop, guest side. Calm, mostly white, big text, one thing per screen.
+//   /e/<event token>     sign up: hello → (selfie: permission → selfie) → where to send → done.   ?route=code starts on the no-selfie path.
+//   /m/<guest token>     the guest's own photos (the emailed link), with "Delete my data"
+import { useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import Jo from "../components/Jo";
+import { callDrop } from "../lib/eventDrop";
+import { mediaUrl } from "../lib/media";
+import { thumbUrl } from "../components/GalleryEditor";
+import { logoUrl } from "../components/StudioLogo";
+import { saveFile } from "../lib/saveFile";
+import "../eventdrop.css";
+
+const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+// Country codes for WhatsApp numbers (Nigeria first). "Other" lets a guest type the full number with its +code.
+const CC = [["234", "Nigeria +234"], ["44", "UK +44"], ["1", "US / Canada +1"], ["233", "Ghana +233"], ["254", "Kenya +254"], ["27", "South Africa +27"], ["", "Other (type +code)"]];
+const fullNumber = (cc, raw) => {
+  const t = String(raw || "").trim();
+  if (!cc || /^(\+|00)/.test(t)) return t;
+  return `+${cc}${t.replace(/\D/g, "").replace(/^0+/, "")}`;
+};
+const fday = (d) => (d ? new Date(d + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "");
+
+// Jo talks: the words type themselves out (all at once if the phone asks for less motion)
+function Say({ text, big }) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (reduced()) { setN(text.length); return; }
+    setN(0);
+    const t = setInterval(() => setN((v) => (v >= text.length ? (clearInterval(t), v) : v + 1)), 28);
+    return () => clearInterval(t);
+  }, [text]);
+  return (
+    <div className={`ed-say${big ? " big" : ""}`} aria-live="polite">
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true">{text.slice(0, n)}</span>
+    </div>
+  );
+}
+
+function useBigText() {
+  const [big, setBig] = useState(() => { try { return localStorage.getItem("jovita-guest-big") === "1"; } catch { return false; } });
+  const flip = () => setBig((v) => { try { localStorage.setItem("jovita-guest-big", v ? "0" : "1"); } catch { /* ignore */ } return !v; });
+  return [big, flip];
+}
+
+function Top({ studio, title, logo, big, flipBig }) {
+  return (
+    <header className="ed-top">
+      <div className="ed-top-name">
+        {logo ? <img src={logoUrl(logo)} alt="" /> : null}
+        <div><b>{studio}</b><span>{title}</span></div>
+      </div>
+      <button type="button" className={`ed-aa${big ? " on" : ""}`} aria-pressed={big} onClick={flipBig}>Aa {big ? "Larger on" : "Larger text"}</button>
+    </header>
+  );
+}
+
+// Make the selfie small (about 900px) before it leaves the phone. It is only used to find the guest's face, never saved.
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+export function EventJoin() {
+  const { token } = useParams();
+  const [sp] = useSearchParams();
+  const [big, flipBig] = useBigText();
+  const [ev, setEv] = useState(null);
+  const [err, setErr] = useState("");
+  // steps: hello, selfie, consent, shot, details, code, done
+  const [step, setStep] = useState("hello");
+  const [route, setRoute] = useState(sp.get("route") === "code" ? "code" : "selfie");
+  const [consent, setConsent] = useState(false);
+  const [shot, setShot] = useState(null); // { url, data }
+  const [form, setForm] = useState({ first: "", email: "", wa: "", cc: "234", channel: "email" });
+  const viaWa = form.channel === "whatsapp";
+  const sendTo = viaWa ? fullNumber(form.cc, form.wa) : form.email.trim();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [me, setMe] = useState(null); // { view_token, code }
+  const pick = useRef(null);
+
+  useEffect(() => {
+    callDrop("info", { token }).then((d) => { setEv(d); if (!d.faces) setRoute("code"); }).catch((e) => setErr(e.message));
+  }, [token]);
+  useEffect(() => { document.title = ev ? `${ev.studio} · ${ev.title}` : "Your photos"; }, [ev]);
+  useEffect(() => { window.scrollTo(0, 0); setProblem(""); }, [step]);
+
+  if (err) return <div className={`ed${big ? " big" : ""}`}><main className="ed-body center"><Jo mood="oops" size={140} /><Say big={big} text={err} /></main></div>;
+  if (!ev) return <div className="ed"><main className="ed-body center"><Jo mood="think" size={120} /><p className="ed-quiet">Loading…</p></main></div>;
+  if (!ev.open) return <div className={`ed${big ? " big" : ""}`}><Top studio={ev.studio} title={ev.title} logo={ev.logo_path} big={big} flipBig={flipBig} /><main className="ed-body center"><Jo mood="sleep" size={140} /><Say big={big} text="Sign-ups for this event have closed. If you already signed up, your photos are on their way." /></main></div>;
+
+  const noSelfie = () => { setRoute("code"); setConsent(false); setStep("details"); };
+  const onPick = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try { const data = await shrink(f); setShot({ url: data, data }); setStep("shot"); }
+    catch { setProblem("That photo didn't open. Please try again."); }
+  };
+  const openCamera = () => pick.current?.click();
+
+  // Sign up, then (selfie route) send the selfie for matching
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.first.trim()) return setProblem("Please type your first name.");
+    if (!viaWa && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) return setProblem("Please check your email address.");
+    if (viaWa && !form.cc && !/^(\+|00)/.test(form.wa.trim())) return setProblem("Please start your number with + and your country code.");
+    if (viaWa && !/^\+?\d{8,15}$/.test(sendTo.replace(/[\s()-]/g, "").replace(/^00/, "+"))) return setProblem("Please check your WhatsApp number.");
+    setBusy(true); setProblem("");
+    try {
+      let m = me;
+      if (!m) { m = await callDrop("join", { token, first_name: form.first.trim(), channel: form.channel, email: viaWa ? "" : form.email.trim(), whatsapp: viaWa ? sendTo : "", route, consent: route === "selfie" && consent }); setMe(m); }
+      if (m.route === "selfie" && shot) {
+        try { await callDrop("selfie", { guest: m.view_token, image: shot.data }); }
+        catch (x) { setShot(null); setBusy(false); setProblem(x.message); setStep("selfie"); return; }
+        setStep("done");
+      } else { setRoute("code"); setStep("code"); }
+    } catch (x) { setProblem(x.message); }
+    setBusy(false);
+  };
+  // After a failed selfie the guest is already signed up: just send the new one
+  const resend = async () => {
+    setBusy(true); setProblem("");
+    try { await callDrop("selfie", { guest: me.view_token, image: shot.data }); setStep("done"); }
+    catch (x) { setShot(null); setProblem(x.message); setStep("selfie"); }
+    setBusy(false);
+  };
+
+  const words = {
+    hello: ev.faces ? "Hi, I'm Jo! I'm here to make sure your photos from today reach you as soon as they're ready." : "Hi, I'm Jo! Tell me where to send your photos from today, and I'll get them to you.",
+    selfie: problem || "Great! With a selfie, your photos arrive in about 20 minutes. Tap the yellow button to start.",
+    consent: "Great! With a selfie, your photos arrive in about 20 minutes. Tap the yellow button to start.",
+    shot: "Got it! Happy with this one?",
+    details: route === "code" ? "No problem! Without a selfie, your photos arrive in about 45 minutes, because our team matches them by hand." : "Where should I send your photos?",
+    code: "Here's your guest code. Show it to the photographer before your photo.",
+    done: route === "code" ? `Thank you so much! Your photos are coming by ${viaWa ? "WhatsApp" : "email"} in about 45 minutes.` : `Thank you so much! Your photos are coming by ${viaWa ? "WhatsApp" : "email"} in about 20 minutes.`,
+  }[step];
+
+  return (
+    <div className={`ed${big ? " big" : ""}`}>
+      <Top studio={ev.studio} title={ev.title} logo={ev.logo_path} big={big} flipBig={flipBig} />
+      <input ref={pick} type="file" accept="image/*" capture="user" hidden onChange={onPick} />
+
+      {step === "hello" && (
+        <main className="ed-body hello">
+          <Say big={big} text={words} />
+          <div className="ed-jo-tail" aria-hidden="true" />
+          <Jo mood="hello" size={170} />
+          <div className="ed-actions">
+            {ev.faces
+              ? <><button type="button" className="ed-btn" onClick={() => setStep(route === "code" ? "details" : "selfie")}>{route === "code" ? "Get my photos" : "Get my photos with a selfie"}<small>{route === "code" ? "With a guest code · about 45 minutes" : "About 20 minutes"}</small></button>
+                {route !== "code" && <button type="button" className="ed-btn ed-btn-2" onClick={noSelfie}>No selfie, give me a guest code<small>About 45 minutes</small></button>}</>
+              : <button type="button" className="ed-btn" onClick={noSelfie}>Get my photos<small>With a guest code · about 45 minutes</small></button>}
+          </div>
+        </main>
+      )}
+
+      {(step === "selfie" || step === "consent") && (
+        <main className="ed-body">
+          <div className="ed-row"><Jo mood={problem ? "oops" : "hello"} size={72} /><Say big={big} text={words} /></div>
+          <div className="ed-center-stack">
+            <button type="button" className="ed-shutter" aria-label="Tap to take your selfie" onClick={() => (consent ? openCamera() : setStep("consent"))}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="4" /></svg>
+            </button>
+            <p className="ed-h">Tap to take your selfie</p>
+          </div>
+          <button type="button" className="ed-link" onClick={noSelfie}>I'd rather not take a selfie</button>
+        </main>
+      )}
+
+      {step === "consent" && (
+        <div className="ed-scrim" onMouseDown={(e) => e.target === e.currentTarget && setStep("selfie")}>
+          <div className="ed-sheet" role="dialog" aria-modal="true" aria-labelledby="ed-consent-h">
+            <h2 id="ed-consent-h" className="ed-h">Before your selfie</h2>
+            <p>Your selfie is used only to find you in today's photos.</p>
+            <p><b>It's deleted once your photos link is sent (24 hours at the latest).</b></p>
+            <button type="button" className="ed-btn" onClick={() => { setConsent(true); setStep("selfie"); openCamera(); }}>I agree, and I'm 18 or over</button>
+            <button type="button" className="ed-link" onClick={noSelfie}>No selfie, give me a guest code</button>
+          </div>
+        </div>
+      )}
+
+      {step === "shot" && shot && (
+        <main className="ed-body">
+          <div className="ed-row"><Jo mood="hello" size={72} /><Say big={big} text={words} /></div>
+          <div className="ed-shot"><img src={shot.url} alt="Your selfie" /></div>
+          <div className="ed-actions two">
+            <button type="button" className="ed-btn ed-btn-2" onClick={() => { setShot(null); openCamera(); }}>Retake</button>
+            <button type="button" className="ed-btn" disabled={busy} onClick={() => (me ? resend() : setStep("details"))}>{busy ? "Sending…" : "Use this photo"}</button>
+          </div>
+          {problem && <p className="ed-problem" role="alert">{problem}</p>}
+        </main>
+      )}
+
+      {step === "details" && (
+        <main className="ed-body">
+          <div className="ed-row"><Jo mood={route === "code" ? "think" : "hello"} size={72} /><Say big={big} text={words} /></div>
+          <form className="ed-form" onSubmit={submit} noValidate>
+            <label>Your first name<input autoComplete="given-name" value={form.first} onChange={(e) => setForm({ ...form, first: e.target.value })} maxLength={60} /></label>
+            <fieldset className="ed-choice">
+              <legend>Send my photos by</legend>
+              <div>
+                <button type="button" aria-pressed={!viaWa} onClick={() => setForm({ ...form, channel: "email" })}>Email</button>
+                <button type="button" aria-pressed={viaWa} onClick={() => setForm({ ...form, channel: "whatsapp" })}>WhatsApp</button>
+              </div>
+            </fieldset>
+            {viaWa
+              ? <div className="ed-wa">
+                  <label>Country<select value={form.cc} onChange={(e) => setForm({ ...form, cc: e.target.value })}>{CC.map(([v, l]) => <option key={l} value={v}>{l}</option>)}</select></label>
+                  <label>Your WhatsApp number<input type="tel" inputMode="tel" autoComplete="tel" placeholder={form.cc ? "0801 234 5678" : "+234 801 234 5678"} value={form.wa} onChange={(e) => setForm({ ...form, wa: e.target.value })} maxLength={24} /></label>
+                </div>
+              : <label>Your email address<input type="email" inputMode="email" autoComplete="email" placeholder="name@example.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} maxLength={200} /></label>}
+            <p className="ed-quiet">Only used to send your photos. No marketing.</p>
+            {problem && <p className="ed-problem" role="alert">{problem}</p>}
+            <button className="ed-btn" disabled={busy}>{busy ? "One moment…" : "Send my photos here"}</button>
+          </form>
+        </main>
+      )}
+
+      {step === "code" && me && (
+        <main className="ed-body">
+          <div className="ed-row"><Jo mood="paid" size={72} /><Say big={big} text={words} /></div>
+          <div className="ed-code"><span>Your guest code</span><b>{me.code}</b><span>Show this to the photographer before your photo</span></div>
+          <p className="ed-quiet">We'll send your photos {viaWa ? "on WhatsApp" : "by email"} to <b>{sendTo}</b>. You can close this page once your photo is taken.</p>
+          <button type="button" className="ed-btn" onClick={() => setStep("done")}>Done</button>
+        </main>
+      )}
+
+      {step === "done" && me && (
+        <main className="ed-body">
+          <div className="ed-row"><Jo mood="paid" size={72} /><Say big={big} text={words} /></div>
+          <p>We'll send them {viaWa ? "on WhatsApp" : "by email"} to <b>{sendTo}</b>.</p>
+          <ol className="ed-track">
+            <li className="on"><span>✓</span>{route === "code" ? "Signed up" : "Selfie taken"}</li>
+            <li className="now"><span /> Editing your photos</li>
+            <li><span /> {viaWa ? "Sent to your WhatsApp" : "Sent to your email"}</li>
+          </ol>
+          <p className="ed-quiet">Your guest code is <b>{me.code}</b>, in case the photographer asks. {route === "selfie" && "Your selfie is deleted as soon as your link is sent."}</p>
+          <a className="ed-btn ed-btn-2" href={`/m/${me.view_token}`}>Keep this page: my photos</a>
+        </main>
+      )}
+      <footer className="ed-foot">Delivered with Jovita</footer>
+    </div>
+  );
+}
+
+export function EventMine() {
+  const { token } = useParams();
+  const [big, flipBig] = useBigText();
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState("");
+  const [pic, setPic] = useState(0);
+  const [saving, setSaving] = useState("");
+  const [forget, setForget] = useState(0); // 0 no, 1 asking, 2 done
+  useEffect(() => { callDrop("mine", { guest: token }).then(setD).catch((e) => setErr(e.message)); }, [token]);
+  useEffect(() => { document.title = d ? `${d.first_name}'s photos · ${d.title}` : "Your photos"; }, [d]);
+
+  if (forget === 2) return <div className={`ed${big ? " big" : ""}`}><main className="ed-body center"><Jo mood="hello" size={140} /><Say big={big} text="Done. Your details and photos link have been deleted. Thank you for coming!" /></main></div>;
+  if (err) return <div className={`ed${big ? " big" : ""}`}><main className="ed-body center"><Jo mood="oops" size={140} /><Say big={big} text={err} /></main></div>;
+  if (!d) return <div className="ed"><main className="ed-body center"><Jo mood="think" size={120} /><p className="ed-quiet">Loading your photos…</p></main></div>;
+
+  const photos = d.photos || [];
+  const p = photos[pic];
+  const fetchFile = async (x) => { const r = await fetch(mediaUrl(x.path)); const b = await r.blob(); return new File([b], x.name || "photo.jpg", { type: b.type || "image/jpeg" }); };
+  const saveOne = async () => { setSaving("one"); try { const f = await fetchFile(p); await saveFile(f, f.name, f.type); } catch { window.open(mediaUrl(p.path), "_blank", "noopener"); } setSaving(""); };
+  const saveAll = async () => {
+    setSaving("all");
+    try {
+      const files = await Promise.all(photos.map(fetchFile));
+      if (navigator.canShare?.({ files })) await navigator.share({ files, title: d.title });
+      else {
+        const { downloadZip } = await import("client-zip");
+        const blob = await downloadZip(files).blob();
+        await saveFile(blob, `${d.title.replace(/[^\w\- ]+/g, "").trim() || "photos"}.zip`, "application/zip");
+      }
+    } catch { /* cancelled */ }
+    setSaving("");
+  };
+  const doForget = async () => { try { await callDrop("forget", { guest: token }); setForget(2); } catch (e) { setErr(e.message); } };
+
+  return (
+    <div className={`ed${big ? " big" : ""}`}>
+      <Top studio={d.studio} title={d.title} logo={d.logo_path} big={big} flipBig={flipBig} />
+      <main className="ed-body mine">
+        {d.expired ? <><Jo mood="sleep" size={120} /><Say big={big} text={`Hi ${d.first_name}! This photos link has now closed. Please contact ${d.studio} if you still need your photos.`} /></>
+          : !photos.length ? <><div className="ed-row"><Jo mood="think" size={72} /><Say big={big} text={`Hi ${d.first_name}! Your photos aren't ready yet. We'll send you a message as soon as they are.`} /></div><p className="ed-quiet">Your guest code is <b>{d.code}</b>.</p></>
+          : <>
+            <h1 className="ed-h1">{photos.length === 1 ? "Your photo is here" : `Your ${photos.length} photos are here`}</h1>
+            {d.expires_on && <p className="ed-quiet">Available until {fday(d.expires_on)}</p>}
+            <div className="ed-view"><img src={thumbUrl(p.path)} onError={(e) => { if (!e.currentTarget.dataset.full) { e.currentTarget.dataset.full = 1; e.currentTarget.src = mediaUrl(p.path); } }} alt={`Photo ${pic + 1} of ${photos.length}`} /></div>
+            {photos.length > 1 && <div className="ed-thumbs">{photos.map((x, i) => (
+              <button key={x.id} type="button" aria-label={`Photo ${i + 1}`} aria-pressed={i === pic} className={i === pic ? "on" : ""} onClick={() => setPic(i)}>
+                <img src={thumbUrl(x.path)} alt="" loading="lazy" onError={(e) => { if (!e.currentTarget.dataset.full) { e.currentTarget.dataset.full = 1; e.currentTarget.src = mediaUrl(x.path); } }} />
+              </button>))}</div>}
+            <button type="button" className="ed-btn" disabled={!!saving} onClick={photos.length > 1 ? saveAll : saveOne}>{saving === "all" ? "Getting your photos…" : photos.length > 1 ? `Save all ${photos.length} photos` : saving ? "Saving…" : "Save this photo"}</button>
+            {photos.length > 1 && <button type="button" className="ed-btn ed-btn-2" disabled={!!saving} onClick={saveOne}>{saving === "one" ? "Saving…" : "Save just this one"}</button>}
+          </>}
+        <div className="ed-bottom">
+          {forget === 1
+            ? <div className="ed-confirm" role="alert"><p>Delete your details and this photos link? This can't be undone.</p><div className="ed-actions two"><button type="button" className="ed-btn ed-btn-2" onClick={() => setForget(0)}>Keep them</button><button type="button" className="ed-btn" onClick={doForget}>Yes, delete</button></div></div>
+            : <button type="button" className="ed-link" onClick={() => setForget(1)}>Delete my data</button>}
+        </div>
+      </main>
+      <footer className="ed-foot">Delivered by {d.studio} with Jovita</footer>
+    </div>
+  );
+}

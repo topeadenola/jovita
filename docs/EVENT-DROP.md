@@ -1,0 +1,132 @@
+# Event Drop
+
+Guests at an event scan a QR code, agree, take a selfie (about 20 minutes to their photos) or get a guest code instead (about 45 minutes), and get a link to their own photos by email or WhatsApp, their choice.
+Editors drop finished photos on the event's drop page. AWS Rekognition matches faces (group shots go to everyone in them); guest code cards held up in a photo are read too, group shots included; blurry and eyes-closed shots are flagged; anything left over goes to **Needs a match** for a hand match. All messages to guests are fixed wording, nothing AI-written.
+
+This copy of Jovita (`~/Documents/jovita-event-drop`) is where it was built. The original `~/Documents/jovita` is untouched.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Event list, event page, drop page (editors) | `src/pages/Events.jsx` → `/events`, `/events/<id>`, `/events/<id>/drop` |
+| Guest sign-up and "my photos" page | `src/pages/EventGuest.jsx` → `/e/<event token>`, `/m/<guest token>` |
+| Helpers (QR codes, posters, states) | `src/lib/eventDrop.js` |
+| Styles | `src/eventdrop.css` |
+| Database update | `supabase/RUN-UPDATE-40.sql` (same as `supabase/migrations/20261216010000_event_drop.sql`) |
+| Server function (sign-up, selfie, matching, email, gallery copy, clean-up) | `supabase/functions/event-drop/index.ts` |
+| Nav item | "Event Drop" in the sidebar, between Money and Galleries |
+
+Reused from Jovita: photo storage (R2 through the `media` function, files under `<studio>/events/<event>/`), galleries (Turn into gallery copies the files into a normal gallery), email (Brevo, with Resend as backup), and the studio's own address for the QR links (`<studio>.getjovita.com/e/...`).
+
+## What Tope needs to do (in this order)
+
+### 1. AWS account (Rekognition)
+1. Open an AWS account and sign in to the console.
+2. **IAM › Users › Create user**, name it `jovita-event-drop`, no console access.
+3. Give it this policy only (IAM › Policies › Create policy › JSON), then attach it to the user:
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Action": ["rekognition:CreateCollection", "rekognition:DeleteCollection", "rekognition:IndexFaces",
+                  "rekognition:SearchFaces", "rekognition:DeleteFaces", "rekognition:DetectText",
+                  "rekognition:DetectFaces"],
+       "Resource": "*"
+     }]
+   }
+   ```
+4. The user › **Security credentials › Create access key** (choose "Application running outside AWS"). Copy the Access key ID and Secret.
+5. Optional but sensible: **Billing › Budgets**, set a small monthly budget alert (e.g. $10). A 200-photo event is a few hundred to about a thousand Rekognition calls, roughly $1–2 at list price.
+
+### 2. Supabase secrets (Edge Functions › Secrets)
+| Secret | Value |
+|---|---|
+| `AWS_ACCESS_KEY_ID` | from step 1 |
+| `AWS_SECRET_ACCESS_KEY` | from step 1 |
+| `AWS_REGION` | `eu-west-1` (Ireland). Leave it out to use that default. |
+| `BLUR_BELOW` | Optional. Face sharpness (0–100) under which a photo is flagged "Blurry?". Default `20`. |
+
+The three AWS values are already in this folder's `.env` (that file is only on your Mac; the server can't read it, so they must be copied into Supabase secrets). If your IAM user was made before 17 Dec, add `rekognition:DetectFaces` to its policy, or the blurry and eyes-closed checks are skipped (matching still works).
+
+Already there for Jovita, nothing to do: `BREVO_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
+
+Without the AWS keys, Event Drop still works: guests get a guest code instead of a selfie, and every photo goes to **Needs a match**.
+
+### 3. Database
+Supabase › SQL Editor › New query › paste `supabase/RUN-UPDATE-40.sql` › Run. Safe to run twice.
+
+### 4. Deploy the function
+```bash
+cd ~/Documents/jovita-event-drop
+npx supabase functions deploy event-drop --no-verify-jwt --project-ref bdyjlmgjtrzqmohkklcg
+```
+`--no-verify-jwt` is needed because guests have no login; the function checks every editor action itself.
+
+### 5. Optional: send links even when no drop page is open
+The drop page sends due links every 30 seconds while it's open. To also send them when nobody has it open, enable `pg_cron` and `pg_net` (Database › Extensions) and run Part 7 at the bottom of `RUN-UPDATE-40.sql` (it's commented out).
+
+### 6. Put it online (when you're happy)
+This copy isn't connected to GitHub or Cloudflare. When it's ready, copy the changed files into the real Jovita folder (list below) and push as usual. Nothing was deployed or pushed.
+
+## Try it locally first
+```bash
+cd ~/Documents/jovita-event-drop
+npm run dev
+```
+Open http://localhost:5173 › **Event Drop** › New event. On the laptop the QR codes point at `localhost`, so phones can't open them: use the "Copy links" button and open the guest page in another browser tab instead.
+For a real event, the guests' phones need this copy online (see step 6). The QR codes and the emailed/WhatsApp links always use the address the event page is open on.
+
+Test run: sign up as a guest with your own email and a selfie, then drop a photo of yourself on the drop page. It should say Matched, and your link should arrive about 2 minutes later.
+
+## Studio plan only
+Event Drop is part of the **Studio** plan. It uses Jovita's own plan check (`my_plan`, the same one RAW uploads use) and `is_admin`.
+- **Free or Pro:** no Event Drop in the sidebar. Opening an Event Drop link shows "Event Drop is part of the Studio plan" with an Upgrade button.
+- **Leaving Studio:** no new events (the database refuses them too). An event already made stays open until it ends:
+  the end of the day after its date, or 3 days after it was made if it has no date. Its date can't be moved and sign-ups can't be reopened while off Studio.
+  Guests' photo links keep working until they expire. After the end, the event page shows the Studio page.
+- **Invited editors:** on the event page, **Editors on this event › Copy editor invite link**. The editor signs in to Jovita (any plan, even Free),
+  opens the link, and gets that one event's drop page (upload, match, send). They can't see the event page, other events, or the owner's studio.
+  Their uploads go into the owner's storage. The owner can remove an editor. Editors lose access when the event can't be used any more.
+- **You (Jovita admin):** always see Event Drop and can make events, whatever your own studio's plan.
+All of this is in update 40, Part 5b and Part 8, and checked again by the event-drop function.
+
+## Based on GitHub (17 Dec)
+This folder was brought up to date with GitHub `topeadenola/jovita` (9 Dec: call sheets, updates 37 to 39) and Event Drop merged on top.
+Event Drop's database update is now **update 40** (`supabase/RUN-UPDATE-40.sql`), because GitHub already has a different 37.
+Run 37, 38 and 39 first if they aren't in Supabase yet. The state before the merge is kept in `_before-github-sync-2026-12-17/`.
+Files Event Drop changes in the app: `src/App.jsx`, `src/components/Shell.jsx`, `src/components/Icon.jsx`, `src/components/GalleryEditor.jsx`,
+`src/lib/links.js`, `src/lib/media.js` (`putSigned`), `public/_headers`, `package.json`.
+
+## Privacy, in short
+- Selfie pictures are never stored. Rekognition keeps only the face data, in one collection per event.
+- That face data is deleted as soon as the guest's link is sent, and in any case 24 hours after sign-up (the `tick` clean-up).
+- Faces found in event photos are indexed only for the moment it takes to compare them with guests' selfies, then deleted straight away. People who didn't sign up are never kept.
+- Guests can delete their details and link from their photos page ("Delete my data").
+- Before a public launch: write the privacy notice the consent screen talks about, and check it against Nigeria's data protection law (NDPA) and UK GDPR. Face data is sensitive personal data in both.
+
+## WhatsApp
+Guests choose **Email** or **WhatsApp** when they sign up (country picker, Nigeria first). Email links go out on their own.
+WhatsApp links are sent from the studio's own WhatsApp: on the drop page (Ready to send) or the event page, press **Send on WhatsApp**.
+WhatsApp opens with the message already written; press send there. Jovita counts it as sent the moment WhatsApp opens (and deletes that guest's selfie data then),
+so do press send. Sending automatically on WhatsApp would need a WhatsApp Business sender (Meta Business account plus a provider such as Twilio).
+
+## Photo checks
+Each dropped photo is checked for **Blurry?** (the sharpest main face is soft) and **Eyes closed?** (someone in front has their eyes closed).
+Flags show on the tile in **All uploads** (filter: "Blurry or eyes closed") and in the batch list. They're a heads-up only: flagged photos still go to guests.
+Open the photo and press **Looks fine, clear the flag**, or **Remove photo**. Tiny faces in the background are ignored.
+
+## Known limits (first version)
+- **Photos dropped after a guest's link has gone out** won't match by face, because the selfie data is deleted when the link is sent. They land in Needs a match; assign them, and the guest gets a "more photos" email. Raise "Minutes after a guest's last photo" in Delivery settings if editors deliver in waves.
+- **Editors are the studio login.** Several laptops can use the same login at once; each names itself ("Laptop A") on the drop page so **My uploads** and **Whole team** work. Separate editor accounts aren't built yet.
+- **Event photo storage doesn't count towards the plan's storage limit** yet (galleries made from an event do).
+- Sign-up has no bot check yet (the app already has Turnstile, which could be added before a public launch).
+- Selfie tries are capped at 6 per guest, and 3,000 guests per event, to keep AWS costs predictable.
+
+## Files changed or added in this copy
+Added: `src/pages/Events.jsx`, `src/pages/EventGuest.jsx`, `src/lib/eventDrop.js`, `src/eventdrop.css`, `supabase/RUN-UPDATE-40.sql`,
+`supabase/migrations/20261216010000_event_drop.sql`, `supabase/functions/event-drop/index.ts`, `docs/EVENT-DROP.md`.
+Changed (17 Dec): WhatsApp sign-up and sending, photo checks, code cards read in group shots, region eu-west-1, 2-line consent, route times on the guest screens.
+Changed: `src/App.jsx` (routes), `src/components/Shell.jsx` (nav item), `src/components/Icon.jsx` (camera icon),
+`src/components/GalleryEditor.jsx` (`makeThumb` exported), `public/_headers` (camera allowed on `/e/*`), `package.json` and `package-lock.json` (`qrcode`).

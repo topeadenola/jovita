@@ -19,3 +19,8 @@
 # The website copy bundled with the app is served from getjovita.com, not here
 /landing/*
   X-Robots-Tag: noindex, nofollow
+
+# Event Drop guest sign-up may use the phone camera for the selfie
+/e/*
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
