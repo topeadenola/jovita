@@ -140,3 +140,25 @@
 
 /* "Event Drop is part of the Studio plan" */
 .evx-plan{display:flex;gap:24px;align-items:center;flex-wrap:wrap;padding:32px}
+
+/* Event Drop's own tab: no studio sidebar, just a slim bar with a way back */
+.ed-tab{min-height:100%;display:flex;flex-direction:column}
+.ed-tab-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px clamp(16px,3.2vw,44px);border-bottom:1px solid var(--line);background:var(--paper)}
+.ed-tab-bar .brand{display:flex;align-items:center;gap:8px}
+.ed-tab-bar .spacer{flex:1}
+.ed-tab-name{font-weight:600;color:var(--muted);padding-left:10px;border-left:1px solid var(--line)}
+.ed-tab-main{width:100%}
+@media (max-width:560px){.ed-tab-bar .mode-btn{display:none}}
+
+/* Back link at the top of each Event Drop page */
+.evx-back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;margin-bottom:-16px}
+.evx-back:hover{color:var(--ink)}
+.evx-back svg{width:16px;height:16px}
+
+/* Choosing several photos to remove */
+.evx-pickbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--sunken);font-size:14px}
+.evx-pickbar .spacer{flex:1}
+.evx-tile.picked{border-color:var(--danger,#B42F26)}
+.evx-tick{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);display:grid;place-items:center;color:#fff}
+.evx-tile.picked .evx-tick{background:var(--danger,#B42F26)}
+.evx-tick svg{width:16px;height:16px}

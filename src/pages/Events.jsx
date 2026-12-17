@@ -385,6 +385,7 @@ export function EventPage() {
   const chips = [["all", tx("All {n}", { n: gs.length })], ["ready", tx("Ready to send")], ["waiting", tx("Waiting for photos")], ["code", tx("No selfie")]];
   return (
     <>
+      <Link className="evx-back" to="/events"><Icon name="arrow-left" />{tx("All events")}</Link>
       <div className="head">
         <div><p className="eyebrow"><Link to="/events" style={{ color: "inherit" }}>{tx("Event Drop")}</Link>{drop.event_date ? " · " + fday(drop.event_date) : ""}{drop.location ? " · " + drop.location : ""}</p><h1 className="h-l">{drop.title}</h1></div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
@@ -485,6 +486,9 @@ export function DropPage() {
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(60);
   const [sel, setSel] = useState(null);
+  const [picking, setPicking] = useState(false); // choosing several photos to remove at once
+  const [picked, setPicked] = useState(() => new Set());
+  const [removing, setRemoving] = useState(false);
   const [addG, setAddG] = useState("");
   const [sending, setSending] = useState("");
   const input = useRef(null);
@@ -565,6 +569,31 @@ export function DropPage() {
     if (error) return toast(nice(error));
     mediaRemove([p.path, thumbPath(p.path)]); setSel(null); toast(tx("Photo removed")); load();
   };
+  const togglePick = (pid) => setPicked((old) => { const n = new Set(old); if (n.has(pid)) n.delete(pid); else n.add(pid); return n; });
+  const stopPicking = () => { setPicking(false); setPicked(new Set()); };
+  const removePicked = async () => {
+    const ids = [...picked];
+    if (!ids.length) return;
+    if (!window.confirm(ids.length === 1 ? tx("Remove 1 photo? It also leaves the guest's link if it was sent. This can't be undone.") : tx("Remove {n} photos? They also leave the guests' links if they were sent. This can't be undone.", { n: ids.length }))) return;
+    setRemoving(true);
+    let gone = 0;
+    if (s.editor) {
+      for (const pid of ids) { try { await callDrop("remove_photo", { photo_id: pid }); gone++; } catch (e) { toast(e.message); break; } }
+    } else {
+      const rows = photos.filter((p) => picked.has(p.id));
+      for (let i = 0; i < rows.length; i += 100) {
+        const part = rows.slice(i, i + 100);
+        const { error } = await supabase.from("event_photos").delete().in("id", part.map((p) => p.id));
+        if (error) { toast(nice(error)); break; }
+        mediaRemove(part.flatMap((p) => [p.path, thumbPath(p.path)]));
+        gone += part.length;
+      }
+    }
+    setRemoving(false);
+    if (gone) toast(gone === 1 ? tx("1 photo removed") : tx("{n} photos removed", { n: gone }));
+    if (picked.has(sel)) setSel(null);
+    stopPicking(); load();
+  };
   const all = photos.map((p) => ({ ...p, state: photoState(p, byPhoto.get(p.id)), ls: byPhoto.get(p.id) || [] }));
   const needList = all.filter((p) => p.state === "needs");
   const checkAgain = async () => {
@@ -609,6 +638,9 @@ export function DropPage() {
 
   return (
     <>
+      {s.editor
+        ? <Link className="evx-back" to="/events"><Icon name="arrow-left" />{tx("All events")}</Link>
+        : <Link className="evx-back" to={`/events/${drop.id}`}><Icon name="arrow-left" />{tx("Back to {t}", { t: drop.title })}</Link>}
       <div className="head">
         <div><p className="eyebrow"><Link to="/events" style={{ color: "inherit" }}>{tx("Event Drop")}</Link> › {s.editor ? drop.title : <Link to={`/events/${drop.id}`} style={{ color: "inherit" }}>{drop.title}</Link>}</p>
           <h1 className="h-l">{view === "drop" ? tx("Drop finished photos") : tx("All uploads")}</h1></div>
@@ -715,10 +747,25 @@ export function DropPage() {
                 </div>
                 <label className="search" style={{ minWidth: 220 }}><Icon name="search" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Search guest, code or file")} aria-label={tx("Search guest, code or file")} /></label>
               </div>
+              {list.length > 0 && (picking ? (
+                <div className="evx-pickbar" role="group" aria-label={tx("Remove several photos")}>
+                  <b>{picked.size === 1 ? tx("1 selected") : tx("{n} selected", { n: picked.size })}</b>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set(list.slice(0, shown).map((p) => p.id)))}>{tx("Select all shown")}</button>
+                  {picked.size > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set())}>{tx("Clear")}</button>}
+                  <span className="spacer" />
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={stopPicking} disabled={removing}>{tx("Done")}</button>
+                  <button type="button" className="btn btn-danger btn-sm" onClick={removePicked} disabled={!picked.size || removing}><Icon name="trash" />{removing ? tx("Removing…") : picked.size > 1 ? tx("Remove {n} photos", { n: picked.size }) : tx("Remove photo")}</button>
+                </div>
+              ) : (
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPicking(true)}><Icon name="check" />{tx("Select photos")}</button>
+                </div>
+              ))}
               {!list.length ? <p className="sub" style={{ fontSize: 14, padding: "12px 0" }}>{tx("No photos here yet.")}</p> : (
                 <div className="evx-tiles">{list.slice(0, shown).map((p) => { const [pl, pc] = PHOTO_PILL[p.state]; const names = p.ls.map((l) => gName(l.guest_id).split(" · ")[0]); return (
-                  <button key={p.id} type="button" className={`evx-tile${sel === p.id ? " on" : ""}`} onClick={() => { setSel(p.id); setAddG(""); }} aria-label={`${p.name}, ${names.join(", ") || tx("not matched yet")}, ${tx(pl)}`}>
-                    <div className="pic"><Pic p={p} /><Pill c={pc}>{tx(pl)}</Pill>{flagsOf(p).length > 0 && <span className="evx-flag">{flagsOf(p).map((f) => tx(FLAG_LABEL[f])).join(" · ")}</span>}</div>
+                  <button key={p.id} type="button" className={`evx-tile${picking ? (picked.has(p.id) ? " on picked" : "") : sel === p.id ? " on" : ""}`} aria-pressed={picking ? picked.has(p.id) : undefined}
+                    onClick={() => { if (picking) return togglePick(p.id); setSel(p.id); setAddG(""); }} aria-label={`${p.name}, ${names.join(", ") || tx("not matched yet")}, ${tx(pl)}`}>
+                    <div className="pic"><Pic p={p} />{picking && <span className="evx-tick" aria-hidden="true">{picked.has(p.id) && <Icon name="check" />}</span>}<Pill c={pc}>{tx(pl)}</Pill>{flagsOf(p).length > 0 && <span className="evx-flag">{flagsOf(p).map((f) => tx(FLAG_LABEL[f])).join(" · ")}</span>}</div>
                     <div className="who">{names.join(", ") || tx("Not matched yet")}</div>
                     <div className="meta">{p.name} · {ftime(p.created_at)}</div>
                   </button>); })}</div>

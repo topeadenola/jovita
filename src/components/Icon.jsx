@@ -20,6 +20,7 @@ const P = {
   chat: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
   clock: <><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></>,
   arrow: <path d="M5 12h14M12 5l7 7-7 7" />,
+  "arrow-left": <path d="M19 12H5M12 19l-7-7 7-7" />,
   star: <path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />,
   logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" /></>,
   chart: <><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M7 16v-4M12 16V8M17 16v-7" /></>,
