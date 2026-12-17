@@ -8,7 +8,6 @@ import { callDrop } from "../lib/eventDrop";
 import { mediaUrl } from "../lib/media";
 import { thumbUrl } from "../components/GalleryEditor";
 import { logoUrl } from "../components/StudioLogo";
-import { saveFile } from "../lib/saveFile";
 import "../eventdrop.css";
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -254,6 +253,41 @@ export function EventJoin() {
   );
 }
 
+// Saving photos on a phone. Phones only open the share sheet (with "Save Images" → Photos) straight after a tap,
+// so the photos are fetched as soon as the page opens, and the tap only has to hand them over.
+// They're fetched through /dl/ on the page's own address: the media address only lets the Jovita app read files.
+async function fetchPhoto(x) {
+  const urls = [`${location.origin}/dl/${x.path.split("/").map(encodeURIComponent).join("/")}`, mediaUrl(x.path)];
+  for (const u of urls) {
+    try {
+      const r = await fetch(u);
+      if (!r.ok) continue;
+      const b = await r.blob();
+      if (!/^image\//.test(b.type)) continue; // the app page itself, when /dl/ isn't there (local testing)
+      return new File([b], x.name || `photo.${b.type.split("/")[1] || "jpg"}`, { type: b.type });
+    } catch { /* try the next address */ }
+  }
+  throw new Error("Couldn't get this photo");
+}
+const canShareFiles = (files) => { try { return !!navigator.canShare?.({ files }); } catch { return false; } };
+function downloadEach(files) {
+  files.forEach((f, i) => setTimeout(() => {
+    const url = URL.createObjectURL(f);
+    const a = document.createElement("a");
+    a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }, i * 400));
+}
+// "shared", "cancelled", "late" (the phone wants a fresh tap) or "downloaded"
+async function handOver(files, title) {
+  if (canShareFiles(files)) {
+    try { await navigator.share({ files, title }); return "shared"; }
+    catch (e) { return e?.name === "NotAllowedError" ? "late" : "cancelled"; }
+  }
+  downloadEach(files);
+  return "downloaded";
+}
+
 export function EventMine() {
   const { token } = useParams();
   const [big, flipBig] = useBigText();
@@ -262,7 +296,20 @@ export function EventMine() {
   const [pic, setPic] = useState(0);
   const [saving, setSaving] = useState("");
   const [forget, setForget] = useState(0); // 0 no, 1 asking, 2 done
+  const [files, setFiles] = useState({}); // photo id → File, fetched ahead so Save works on the first tap
+  const [again, setAgain] = useState(null); // files ready, but the phone wants one more tap
+  const [saveErr, setSaveErr] = useState("");
   useEffect(() => { callDrop("mine", { guest: token }).then(setD).catch((e) => setErr(e.message)); }, [token]);
+  useEffect(() => {
+    if (!d?.photos?.length || d.expired) return;
+    let live = true;
+    (async () => {
+      for (const x of d.photos) { // one at a time, so the first photos are ready quickly on a slow connection
+        try { const f = await fetchPhoto(x); if (live) setFiles((m) => ({ ...m, [x.id]: f })); } catch { /* fetched again on tap */ }
+      }
+    })();
+    return () => { live = false; };
+  }, [d]);
   useEffect(() => { document.title = d ? `${d.first_name}'s photos · ${d.title}` : "Your photos"; }, [d]);
 
   if (forget === 2) return <div className={`ed${big ? " big" : ""}`}><main className="ed-body center"><Jo mood="hello" size={140} /><Say big={big} text="Done. Your details and photos link have been deleted. Thank you for coming!" /></main></div>;
@@ -271,21 +318,24 @@ export function EventMine() {
 
   const photos = d.photos || [];
   const p = photos[pic];
-  const fetchFile = async (x) => { const r = await fetch(mediaUrl(x.path)); const b = await r.blob(); return new File([b], x.name || "photo.jpg", { type: b.type || "image/jpeg" }); };
-  const saveOne = async () => { setSaving("one"); try { const f = await fetchFile(p); await saveFile(f, f.name, f.type); } catch { window.open(mediaUrl(p.path), "_blank", "noopener"); } setSaving(""); };
-  const saveAll = async () => {
-    setSaving("all");
+  const save = async (list, which) => {
+    setSaveErr(""); setAgain(null);
+    const have = list.map((x) => files[x.id]);
+    if (have.every(Boolean)) { // ready: hand over straight away, while the tap still counts
+      if (await handOver(have, d.title) === "late") setAgain(have);
+      return;
+    }
+    setSaving(which);
     try {
-      const files = await Promise.all(photos.map(fetchFile));
-      if (navigator.canShare?.({ files })) await navigator.share({ files, title: d.title });
-      else {
-        const { downloadZip } = await import("client-zip");
-        const blob = await downloadZip(files).blob();
-        await saveFile(blob, `${d.title.replace(/[^\w\- ]+/g, "").trim() || "photos"}.zip`, "application/zip");
-      }
-    } catch { /* cancelled */ }
+      const got = [];
+      for (const x of list) { const f = files[x.id] || await fetchPhoto(x); got.push(f); setFiles((m) => ({ ...m, [x.id]: f })); }
+      if (await handOver(got, d.title) === "late") setAgain(got);
+    } catch { setSaveErr("Sorry, the photos didn't load. Check your connection and try again."); }
     setSaving("");
   };
+  const saveOne = () => save([p], "one");
+  const saveAll = () => save(photos, "all");
+  const readyN = photos.filter((x) => files[x.id]).length;
   const doForget = async () => { try { await callDrop("forget", { guest: token }); setForget(2); } catch (e) { setErr(e.message); } };
 
   return (
@@ -302,8 +352,12 @@ export function EventMine() {
               <button key={x.id} type="button" aria-label={`Photo ${i + 1}`} aria-pressed={i === pic} className={i === pic ? "on" : ""} onClick={() => setPic(i)}>
                 <img src={thumbUrl(x.path)} alt="" loading="lazy" onError={(e) => { if (!e.currentTarget.dataset.full) { e.currentTarget.dataset.full = 1; e.currentTarget.src = mediaUrl(x.path); } }} />
               </button>))}</div>}
-            <button type="button" className="ed-btn" disabled={!!saving} onClick={photos.length > 1 ? saveAll : saveOne}>{saving === "all" ? "Getting your photos…" : photos.length > 1 ? `Save all ${photos.length} photos` : saving ? "Saving…" : "Save this photo"}</button>
-            {photos.length > 1 && <button type="button" className="ed-btn ed-btn-2" disabled={!!saving} onClick={saveOne}>{saving === "one" ? "Saving…" : "Save just this one"}</button>}
+            {again
+              ? <button type="button" className="ed-btn" onClick={async () => { const f = again; setAgain(null); if (await handOver(f, d.title) === "late") setAgain(f); }}>{again.length === 1 ? "Ready. Tap to save your photo" : `Ready. Tap to save all ${again.length}`}</button>
+              : <button type="button" className="ed-btn" disabled={!!saving} onClick={photos.length > 1 ? saveAll : saveOne}>{saving === "all" ? `Getting your photos… ${readyN} of ${photos.length}` : photos.length > 1 ? `Save all ${photos.length} photos` : saving ? "Getting your photo…" : "Save this photo"}</button>}
+            {photos.length > 1 && !again && <button type="button" className="ed-btn ed-btn-2" disabled={!!saving} onClick={saveOne}>{saving === "one" ? "Getting your photo…" : "Save just this one"}</button>}
+            {saveErr ? <p className="ed-quiet" role="alert">{saveErr}</p>
+              : <p className="ed-quiet">On iPhone, choose <b>Save {photos.length > 1 ? "Images" : "Image"}</b> to put {photos.length > 1 ? "them" : "it"} in your Photos.</p>}
           </>}
         <div className="ed-bottom">
           {forget === 1
