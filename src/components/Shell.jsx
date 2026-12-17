@@ -109,7 +109,12 @@ export default function Shell({ children }) {
           <p className="studio">{studio.name}</p>
           <PlanBadge plan={plan} onOpen={() => setUpgrade(true)} />
           <nav className="nav" aria-label={tx("Main")}>
-            {NAV.filter(([to]) => to !== "/events" || showDrop).map(([to, label, icon]) => (
+            {NAV.filter(([to]) => to !== "/events" || showDrop).map(([to, label, icon]) => to === "/events" ? (
+              // Event Drop opens in its own tab, so the event and drop pages can stay open beside the rest of Jovita
+              <a key={to} href={to} target="_blank" rel="noopener" className={location.pathname.startsWith("/events") ? "active" : ""}>
+                <Icon name={icon} /><span>{tx(label)}</span>
+              </a>
+            ) : (
               <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "active" : "")}>
                 <Icon name={icon} /><span>{tx(label)}</span>
                 {to === "/inbox" && unread > 0 && <span className="badge">{unread}</span>}
