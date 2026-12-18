@@ -2,10 +2,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_ITEMS, addItem, daysUntil, dueShoots, fromTemplate, missingChecklists, moveItem, progress, removeItem, renameItem,
+  DEFAULT_ITEMS, addItem, checklistDay, checklistTitle, daysUntil, dueShoots, sortChecklists, fromTemplate, missingChecklists, moveItem, progress, removeItem, renameItem,
   shootDay, templateOf, toggleItem,
 } from "../src/lib/checklist.js";
-import { addDays, localNow, openItems, whichReminder } from "../supabase/functions/shoot-checklist-reminders/logic.ts";
+import { addDays, checklistDay as serverDay, localNow, openItems, whichReminder } from "../supabase/functions/shoot-checklist-reminders/logic.ts";
 
 test("new studios start with the 7 default items", () => {
   assert.equal(DEFAULT_ITEMS.length, 7);
@@ -62,6 +62,10 @@ test("in-app nudge: shoots today or tomorrow with open items only", () => {
   const checklists = ["t", "d", "f", "x"].map((id) => ({ project_id: id, items: open })).concat({ project_id: "all", items: [{ id: "1", text: "Cards", done: true }] });
   const due = dueShoots({ projects, checklists, now, tz: "UTC" });
   assert.deepEqual(due.map((d) => [d.project.id, d.days]), [["d", 0], ["t", 1]]);
+  // A checklist on its own uses its own date and title
+  const solo = { id: "s", project_id: null, title: "TOE Event", shoot_date: "2026-12-18", items: open };
+  const due2 = dueShoots({ projects, checklists: [...checklists, solo], now, tz: "UTC" });
+  assert.ok(due2.some((d) => d.checklist.id === "s" && d.project === null && d.days === 1 && d.title === "TOE Event"));
   assert.equal(daysUntil("2026-12-18", now, "UTC"), 1);
 });
 
@@ -101,4 +105,29 @@ test("time zones: the photographer's own clock", () => {
   assert.equal(localNow(now, "Not/AZone").zone, "Africa/Lagos");
   assert.equal(localNow(new Date("2026-12-17T23:30:00Z"), "Africa/Lagos").day, "2026-12-18");
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+});
+
+test("titles, standalone checklists and attaching", () => {
+  const projects = [{ id: "p", title: "Wedding", stage: "booked", session_date: "2026-12-20" }];
+  const solo = { id: "a", project_id: null, title: "TOE Event", shoot_date: "2026-12-19" };
+  const attached = { id: "b", project_id: "p", title: "", shoot_date: "2026-01-01" };
+  assert.equal(checklistTitle(solo, projects), "TOE Event");
+  assert.equal(checklistTitle(attached, projects), "Wedding", "untitled ones take the project's title");
+  assert.equal(checklistDay(solo, projects), "2026-12-19");
+  assert.equal(checklistDay(attached, projects), "2026-12-20", "attached ones follow the project's date, not their own");
+  assert.equal(checklistDay({ project_id: null, shoot_date: null }, projects), "");
+  const now = new Date("2026-12-17T10:00:00Z");
+  const undated = { id: "u", project_id: null, title: "Gear list", shoot_date: null, created_at: "2026-12-01" };
+  const past = { id: "x", project_id: null, title: "Old", shoot_date: "2026-12-01" };
+  assert.deepEqual(sortChecklists([undated, past, attached, solo], projects, [], now, "UTC").map((c) => c.id), ["a", "b", "u", "x"]);
+  // A project can carry several checklists: "Add to all" only counts projects with none
+  assert.equal(missingChecklists({ projects, checklists: [attached], now, tz: "UTC" }).length, 0);
+  assert.equal(missingChecklists({ projects, checklists: [solo], now, tz: "UTC" }).length, 1, "a loose checklist doesn't count for the project");
+});
+
+test("server: standalone checklists are reminded by their own date", () => {
+  const solo = { id: "s", project_id: null, title: "TOE Event", shoot_date: "2026-12-18", items: [{ text: "Cards", done: false }], eve_sent_for: null, morning_sent_for: null };
+  assert.equal(serverDay(solo, null, [], "UTC"), "2026-12-18");
+  assert.equal(whichReminder(solo, null, "2026-12-18", { day: "2026-12-17", hour: 19 }), "eve");
+  assert.equal(serverDay({ ...solo, project_id: "p" }, null, [], "UTC"), "", "attached to a project that's not booked: no date, no reminder");
 });

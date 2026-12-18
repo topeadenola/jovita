@@ -8,7 +8,7 @@ export const MORNING_FROM = 7;
 export const MORNING_UNTIL = 12; // after noon the shoot is likely underway: no point nudging
 
 export type Item = { id?: string; text?: string; done?: boolean };
-export type Checklist = { id: string; project_id: string; items: Item[]; eve_sent_for: string | null; morning_sent_for: string | null };
+export type Checklist = { id: string; project_id: string | null; title: string; shoot_date: string | null; items: Item[]; eve_sent_for: string | null; morning_sent_for: string | null };
 export type Project = { id: string; title: string; stage: string; session_date: string | null; client_id: string };
 export type Booking = { project_id: string | null; starts_at: string };
 
@@ -36,11 +36,17 @@ export function shootDay(p: Project, bookings: Booking[], zone: string) {
   const first = bookings.filter((b) => b.project_id === p.id && b.starts_at).map((b) => b.starts_at).sort()[0];
   return first ? dayInZone(first, zone) : "";
 }
+// The day a checklist is for: its project's when attached, else its own shoot_date
+export function checklistDay(c: Checklist, p: Project | null, bookings: Booking[], zone: string) {
+  if (c.project_id) return p ? shootDay(p, bookings, zone) : "";
+  return c.shoot_date ? String(c.shoot_date).slice(0, 10) : "";
+}
 export const openItems = (items: Item[]) => (Array.isArray(items) ? items.filter((x) => x && !x.done && String(x.text || "").trim()) : []);
 
-// "eve" (the day before, from 6 pm), "morning" (the day itself, 7 am to noon) or null
-export function whichReminder(c: Checklist, p: Project, day: string, now: { day: string; hour: number }) {
-  if (!day || !["booked", "shooting"].includes(p.stage) || !openItems(c.items).length) return null;
+// "eve" (the day before, from 6 pm), "morning" (the day itself, 7 am to noon) or null.
+// p: the project it's attached to, or null for a checklist on its own (it then uses its own shoot_date).
+export function whichReminder(c: Checklist, p: Project | null, day: string, now: { day: string; hour: number }) {
+  if (!day || (p && !["booked", "shooting"].includes(p.stage)) || !openItems(c.items).length) return null;
   if (day === addDays(now.day, 1) && now.hour >= EVE_HOUR && c.eve_sent_for !== day) return "eve";
   if (day === now.day && now.hour >= MORNING_FROM && now.hour < MORNING_UNTIL && c.morning_sent_for !== day) return "morning";
   return null;

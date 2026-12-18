@@ -1685,3 +1685,26 @@ body{transition:background-color .2s}
 .ck-nudge-text{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}
 .ck-nudge-text b{font-size:17px}
 @media (prefers-reduced-motion: reduce){.ck-bar span{transition:none}}
+/* Shoot checklists with titles (update 44): the list on the dashboard, one checklist's window, attached ones on a project */
+.ck-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ck-list li+li{border-top:1px solid var(--line)}
+.ck-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 4px;background:none;border:0;border-radius:var(--r-sm,8px);font:inherit;text-align:left;color:var(--ink);cursor:pointer}
+.ck-row:hover{background:var(--lilac)}
+.ck-row:focus-visible{outline:2px solid var(--plum);outline-offset:2px}
+.ck-row-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ck-row-text b{font-weight:700;overflow-wrap:anywhere}
+.ck-row-text span{font-size:13px;color:var(--muted)}
+.ck-modal,.ck-body,.ck-tpl{display:flex;flex-direction:column;gap:12px}
+.ck-title{width:100%;font-family:var(--font-display,inherit);font-size:24px;font-weight:700;color:var(--ink);border:1px solid transparent;border-radius:var(--r-sm,8px);padding:4px 8px;margin-left:-8px;background:none}
+.ck-title:hover{border-color:var(--line)}
+.ck-title:focus{border-color:var(--plum);outline:none}
+.ck-label{font-size:13px;font-weight:600}
+.ck-prog{display:flex;align-items:center;gap:10px}
+.ck-prog .ck-bar{flex:1}
+.ck-sure{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid var(--danger);border-radius:var(--r-md)}
+.ck-sure span{flex:1;min-width:180px;font-size:14px}
+.ck-attached{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);border-radius:var(--r-md)}
+.ck-attached .ck-head{align-items:center}
+.ck-attached-title{font-size:16px;overflow-wrap:anywhere}
+.ck-proj-act{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ck-proj-act select{max-width:260px}

@@ -83,24 +83,49 @@ export const isUpcoming = (project, bookings, now = new Date(), tz) => {
   return d !== null && d >= 0;
 };
 
-// Jo's in-app reminder: shoots today or tomorrow that still have unticked items, soonest first
+// The day a checklist is for: its project's shoot day when attached, else its own date (YYYY-MM-DD, or "")
+export function checklistDay(c, projects = [], bookings = [], tz) {
+  if (c?.project_id) {
+    const p = projects.find((x) => x.id === c.project_id);
+    return p ? shootDay(p, bookings, tz) : "";
+  }
+  return c?.shoot_date ? String(c.shoot_date).slice(0, 10) : "";
+}
+// A checklist's name: its own title, else its project's
+export const checklistTitle = (c, projects = []) => String(c?.title || projects.find((x) => x.id === c?.project_id)?.title || "").trim();
+// Attached to a project that's finished or not booked: no reminders. On its own: always counts.
+const stillOn = (c, projects) => {
+  if (!c?.project_id) return true;
+  const p = projects.find((x) => x.id === c.project_id);
+  return !!p && ["booked", "shooting"].includes(p.stage);
+};
+
+// Jo's in-app reminder: checklists for today or tomorrow with items still unticked, soonest first
 export function dueShoots({ projects = [], checklists = [], bookings = [], now = new Date(), tz } = {}) {
-  const byProject = new Map(checklists.map((c) => [c.project_id, c]));
-  return projects
-    .filter((p) => ["booked", "shooting"].includes(p.stage) && byProject.has(p.id))
-    .map((p) => {
-      const day = shootDay(p, bookings, tz);
-      const c = byProject.get(p.id);
-      return { project: p, checklist: c, day, days: daysUntil(day, now, tz), open: openItems(c.items) };
+  return checklists
+    .filter((c) => stillOn(c, projects))
+    .map((c) => {
+      const day = checklistDay(c, projects, bookings, tz);
+      const project = c.project_id ? projects.find((x) => x.id === c.project_id) || null : null;
+      return { checklist: c, project, title: checklistTitle(c, projects), day, days: daysUntil(day, now, tz), open: openItems(c.items) };
     })
     .filter((x) => (x.days === 0 || x.days === 1) && x.open.length)
     .sort((a, b) => a.days - b.days || (a.day < b.day ? -1 : 1));
 }
 
-// Upcoming booked projects with no checklist yet (made before update 43): "Add to all" on the dashboard
+// Upcoming booked projects with no checklist attached: "Add to all" on the dashboard
 export function missingChecklists({ projects = [], checklists = [], bookings = [], now = new Date(), tz } = {}) {
-  const has = new Set(checklists.map((c) => c.project_id));
+  const has = new Set(checklists.map((c) => c.project_id).filter(Boolean));
   return projects.filter((p) => !has.has(p.id) && isUpcoming(p, bookings, now, tz));
+}
+
+// The dashboard list: soonest first (undated at the end), finished ones (past) after the rest
+export function sortChecklists(checklists = [], projects = [], bookings = [], now = new Date(), tz) {
+  const rank = (c) => {
+    const d = daysUntil(checklistDay(c, projects, bookings, tz), now, tz);
+    return d === null ? [1, 0] : d >= 0 ? [0, d] : [2, -d];
+  };
+  return [...checklists].sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || (a.created_at < b.created_at ? 1 : -1); });
 }
 
 // The time zone of this laptop or phone, saved on the studio so Jo's emails go out at the photographer's 6 pm and 7 am

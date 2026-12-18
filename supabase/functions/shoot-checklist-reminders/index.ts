@@ -10,7 +10,7 @@
 // Secrets: RESEND_API_KEY and/or BREVO_API_KEY (already set for Jovita). Provided automatically: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 // Deploy with verify_jwt off (pg_cron calls it without a login): supabase functions deploy shoot-checklist-reminders --no-verify-jwt
 
-import { type Booking, type Checklist, type Project, localNow, openItems, shootDay, whichReminder } from "./logic.ts";
+import { type Booking, type Checklist, type Project, checklistDay, localNow, openItems, whichReminder } from "./logic.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const APP_URL = env("APP_URL") || "https://app.getjovita.com";
@@ -55,7 +55,7 @@ async function mail(to: { email: string; name?: string }, subject: string, html:
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j?.message || `Brevo error ${r.status}`); }
 }
 
-type Due = { kind: "eve" | "morning"; checklist: Checklist; project: Project; client: string; day: string; open: string[] };
+type Due = { kind: "eve" | "morning"; checklist: Checklist; project: Project | null; title: string; client: string; day: string; open: string[] };
 
 function reminderEmail(firstName: string, due: Due[]) {
   const F = "Figtree,'Segoe UI',Helvetica,Arial,sans-serif", B = "'Bricolage Grotesque','Trebuchet MS',Arial,sans-serif";
@@ -64,12 +64,12 @@ function reminderEmail(firstName: string, due: Due[]) {
   const one = due.length === 1 ? due[0] : null;
   const subject = morning
     ? (one ? `Today's shoot: ${items} ${items === 1 ? "thing" : "things"} still to tick off` : `Today's shoots: ${items} things still to tick off`)
-    : (one ? `Tomorrow's shoot with ${one.client}: ${items} ${items === 1 ? "thing" : "things"} to tick off` : `Tomorrow's shoots: ${items} things to tick off`);
+    : (one ? `Tomorrow: ${one.title || one.client || "your shoot"}, ${items} ${items === 1 ? "thing" : "things"} to tick off` : `Tomorrow's shoots: ${items} things to tick off`);
   const lead = morning
     ? `Shoot day! Just a gentle nudge: a few things on your checklist are still open.`
     : `You've got ${due.length === 1 ? "a shoot" : `${due.length} shoots`} tomorrow. Here's what's still unticked on your checklist, so nothing gets left behind.`;
   const blocks = due.map((d) => `<tr><td style="padding:0 0 18px">
-<p style="margin:0 0 8px;font:700 17px/1.35 ${F};color:#261433">${esc(d.client)} · ${esc(d.project.title)}</p>
+<p style="margin:0 0 8px;font:700 17px/1.35 ${F};color:#261433">${esc([d.title, d.client].filter(Boolean).join(" · ") || "Your shoot")}</p>
 <ul style="margin:0;padding:0 0 0 20px;font:400 16px/1.7 ${F};color:#261433">${d.open.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
 </td></tr>`).join("");
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#F4EFFA">
@@ -97,27 +97,26 @@ Deno.serve(async () => {
   for (const s of studios) {
     if (s.suspended) continue;
     const local = localNow(now, s.checklist_tz);
-    const lists: Checklist[] = await get(`shoot_checklists?studio_id=eq.${s.id}&select=id,project_id,items,eve_sent_for,morning_sent_for`).catch(() => []);
+    const lists: Checklist[] = await get(`shoot_checklists?studio_id=eq.${s.id}&select=id,project_id,title,shoot_date,items,eve_sent_for,morning_sent_for`).catch(() => []);
     if (!lists.length) continue;
-    const ids = lists.map((c) => c.project_id).filter((x) => UUID.test(x));
-    if (!ids.length) continue;
-    const projects: Project[] = await get(`projects?id=in.(${ids.join(",")})&stage=in.(booked,shooting)&select=id,title,stage,session_date,client_id`).catch(() => []);
-    if (!projects.length) continue;
-    const bookings: Booking[] = await get(`bookings?project_id=in.(${projects.map((p) => p.id).join(",")})&select=project_id,starts_at`).catch(() => []);
+    // Attached checklists follow their project (booked or shooting only); the rest use their own date
+    const ids = [...new Set(lists.map((c) => c.project_id).filter((x): x is string => !!x && UUID.test(x)))];
+    const projects: Project[] = ids.length ? await get(`projects?id=in.(${ids.join(",")})&stage=in.(booked,shooting)&select=id,title,stage,session_date,client_id`).catch(() => []) : [];
+    const bookings: Booking[] = projects.length ? await get(`bookings?project_id=in.(${projects.map((p) => p.id).join(",")})&select=project_id,starts_at`).catch(() => []) : [];
     const due: Due[] = [];
-    for (const p of projects) {
-      const c = lists.find((x) => x.project_id === p.id);
-      if (!c) continue;
-      const day = shootDay(p, bookings, local.zone);
+    for (const c of lists) {
+      const p = c.project_id ? projects.find((x) => x.id === c.project_id) || null : null;
+      if (c.project_id && !p) continue; // its project is finished, not booked, or gone
+      const day = checklistDay(c, p, bookings, local.zone);
       const kind = whichReminder(c, p, day, local);
       if (!kind) continue;
       if (!(await claim(c.id, kind === "eve" ? "eve_sent_for" : "morning_sent_for", day))) continue; // already sent (or another run got it)
-      due.push({ kind, checklist: c, project: p, client: "", day, open: openItems(c.items).map((x) => String(x.text)) });
+      due.push({ kind, checklist: c, project: p, title: String(c.title || p?.title || "").trim(), client: "", day, open: openItems(c.items).map((x) => String(x.text)) });
     }
     if (!due.length) continue;
-    const cids = [...new Set(due.map((d) => d.project.client_id))].filter((x) => UUID.test(x));
+    const cids = [...new Set(due.map((d) => d.project?.client_id).filter((x): x is string => !!x && UUID.test(x)))];
     const clients: { id: string; name: string }[] = cids.length ? await get(`clients?id=in.(${cids.join(",")})&select=id,name`).catch(() => []) : [];
-    due.forEach((d) => { d.client = String(clients.find((c) => c.id === d.project.client_id)?.name || "Your client").split(" ")[0]; });
+    due.forEach((d) => { const n = d.project ? clients.find((c) => c.id === d.project!.client_id)?.name : ""; d.client = n ? String(n).split(" ")[0] : ""; });
     try {
       const ur = await fetch(`${SB()}/auth/v1/admin/users/${s.owner_id}`, { headers: headers() });
       const owner = ur.ok ? await ur.json() : null;
