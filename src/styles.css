@@ -1733,3 +1733,5 @@ body{transition:background-color .2s}
 .auth-sent{align-items:flex-start}
 .auth-sent p{margin:0;font-size:16px;line-height:1.55}
 .auth-sent b{overflow-wrap:anywhere}
+/* Sign-up: the Terms and Privacy line under Create my studio */
+.auth-legal{margin:-4px 0 0;font-size:13px;line-height:1.5}

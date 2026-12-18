@@ -17,7 +17,7 @@
 // Secrets: BACHS_WEBHOOK_SECRET (Developer Portal › Webhooks › this endpoint), BACHS_SECRET_KEY, RESEND_API_KEY (or BREVO_API_KEY).
 // Deploy with verify_jwt off (Bachs has no Supabase login): supabase functions deploy bachs-webhook --no-verify-jwt
 
-import { APP_URL, PLAN_NAME, bachs, db, emailShell, fmtDate, fmtMoney, ownerEmail, para, rows, rpc, sendMail } from "../_shared/bachs.ts";
+import { bachs, db, failedEmail, notifyHQ, receipt, rpc } from "../_shared/bachs.ts";
 import { freshEnough, isPaid, parseSignature, sameHex, signedText } from "../_shared/billing.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -34,32 +34,6 @@ async function verified(raw: string, req: Request) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mine = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signedText(sig.t, raw))));
   return sig.v1.some((v) => sameHex(mine, v));
-}
-
-async function receipt(r: Record<string, any>, studioId: string) {
-  try {
-    const [s] = await db(`studios?id=eq.${studioId}&select=owner_id,owner_first_name,name,plan_autorenew`);
-    const to = s ? await ownerEmail(s.owner_id) : "";
-    if (!to) return;
-    const plan = PLAN_NAME[r.plan] || "Pro";
-    const list: [string, string][] = [
-      ["Plan", `Jovita ${plan}, ${r.cycle === "year" ? "yearly" : "monthly"}`],
-      ["Amount paid", fmtMoney(r.amount, r.currency)],
-      ...(Number(r.credit) > 0 ? [["Credit for unused days", `− ${fmtMoney(r.credit, "NGN")}`] as [string, string]] : []),
-      ["Paid until", fmtDate(r.period_end)],
-      ["Reference", String(r.reference || r.invoice_id || "")],
-      ["Date", fmtDate(new Date())],
-    ];
-    const html = emailShell({
-      eyebrow: "Payment received",
-      title: `Thank you, ${String(s.owner_first_name || "there").split(" ")[0]}. You're on ${plan}.`,
-      body: para(`We've received your payment for <b>${s.name ? s.name.replace(/[<>&"]/g, "") : "your studio"}</b>. Here's your receipt.`) + rows(list)
-        + para(s.plan_autorenew ? `Your plan renews automatically. You can cancel any time in Settings › Plan.` : `We'll email you a link to pay a week before ${fmtDate(r.period_end)}. Nothing is charged automatically.`),
-      button: { href: `${APP_URL()}/settings?tab=plan`, text: "See my plan" },
-      foot: "This is your receipt from Jovita (HorploadWorks), paid with Bachs.",
-    });
-    await sendMail(to, s.owner_first_name, `Receipt: Jovita ${plan} · ${fmtMoney(r.amount, r.currency)}`, html);
-  } catch (e) { console.error("receipt email", String((e as Error).message)); } // the payment stands either way
 }
 
 async function studioBySub(subId: string) {
@@ -92,6 +66,7 @@ async function handle(evt: any) {
         await bachs("DELETE", `/v1/subscriptions/${encodeURIComponent(r.replaced_subscription)}`, { cancel_at_period_end: false, reason: "Replaced by a new Jovita payment" }).catch((e) => console.error("cancel old subscription", e.message));
       }
       await receipt(r, r.studio_id);
+      await notifyHQ(r, r.studio_id);
       return "applied";
     }
     case "collection.failed":
@@ -104,6 +79,7 @@ async function handle(evt: any) {
         provider: "bachs", status: "failed", reference: ref, checkout_id: d.checkout_id || null, charge_id: d.charge_id || null,
         failure_reason: String(d.reason || d.status || evt.type).slice(0, 200), paid_at: new Date().toISOString(),
       }) });
+      await failedEmail(c.studio_id, { plan: c.plan, amount: Number(d.amount) || 0, currency: String(d.currency || "NGN").toUpperCase() });
       return "failure recorded";
     }
     case "checkout.expired": {
@@ -157,6 +133,7 @@ async function handle(evt: any) {
       const until = !s.plan_until || new Date(s.plan_until) < end ? end.toISOString() : s.plan_until;
       await db(`studios?id=eq.${s.id}`, { method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ plan_until: until, plan_status: "active" }) });
       await receipt({ plan: s.plan, cycle: s.plan_cycle, amount, currency, credit: 0, period_end: until, invoice_id: d.invoice_id }, s.id);
+      await notifyHQ({ plan: s.plan, cycle: s.plan_cycle, kind: "renewal", amount, currency, period_end: until, invoice_id: d.invoice_id }, s.id);
       return "renewed";
     }
     case "invoice.payment_failed": {
@@ -169,6 +146,7 @@ async function handle(evt: any) {
         provider: "bachs", status: "failed", reference: String(d.invoice_id || ""), invoice_id: d.invoice_id || null, subscription_id: subId,
         failure_reason: `Automatic renewal failed (attempt ${d.attempt_count || 1})`, paid_at: new Date().toISOString(),
       }) });
+      await failedEmail(s.id, { plan: s.plan, amount: Number(d.amount_remaining || d.total || 0), currency: String(d.currency || "USD").toUpperCase(), auto: true });
       return "past due";
     }
     default:

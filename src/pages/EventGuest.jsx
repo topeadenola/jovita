@@ -10,6 +10,9 @@ import { thumbUrl } from "../components/GalleryEditor";
 import { logoUrl } from "../components/StudioLogo";
 import "../eventdrop.css";
 
+// The selfie consent wording guests see. Change the wording → change the version, so each guest's record shows what they agreed to.
+const CONSENT_VERSION = "selfie-2026-12-18";
+const PRIVACY_EVENT_DROP = "https://getjovita.com/privacy/#event-drop";
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 // Country codes for WhatsApp numbers (Nigeria first). "Other" lets a guest type the full number with its +code.
 const CC = [["234", "Nigeria +234"], ["44", "UK +44"], ["1", "US / Canada +1"], ["233", "Ghana +233"], ["254", "Kenya +254"], ["27", "South Africa +27"], ["", "Other (type +code)"]];
@@ -180,7 +183,7 @@ export function EventJoin() {
     setBusy(true); setProblem("");
     try {
       let m = me;
-      if (!m) { m = await callDrop("join", { token, first_name: form.first.trim(), channel: form.channel, email: viaWa ? "" : form.email.trim(), whatsapp: viaWa ? sendTo : "", route, consent: route === "selfie" && consent }); setMe(m); }
+      if (!m) { m = await callDrop("join", { token, first_name: form.first.trim(), channel: form.channel, email: viaWa ? "" : form.email.trim(), whatsapp: viaWa ? sendTo : "", route, consent: route === "selfie" && consent, consent_version: route === "selfie" && consent ? CONSENT_VERSION : undefined }); setMe(m); }
       if (m.route === "selfie" && shot) {
         let r;
         try { r = await callDrop("selfie", { guest: m.view_token, image: shot.data }); }
@@ -245,11 +248,11 @@ export function EventJoin() {
       {step === "consent" && (
         <div className="ed-scrim" onMouseDown={(e) => e.target === e.currentTarget && setStep("selfie")}>
           <div className="ed-sheet" role="dialog" aria-modal="true" aria-labelledby="ed-consent-h">
-            <h2 id="ed-consent-h" className="ed-h">Before your selfie</h2>
-            <p>Your selfie is used only to find you in today's photos.</p>
-            <p><b>It's deleted once your photos link is sent (24 hours at the latest).</b></p>
-            <button type="button" className="ed-btn" onClick={() => { setConsent(true); setStep("selfie"); openCamera(); }}>I agree, and I'm 18 or over</button>
-            <button type="button" className="ed-link" onClick={noSelfie}>No selfie, give me a guest code</button>
+            <h2 id="ed-consent-h" className="ed-h">Find your photos with a selfie</h2>
+            <p>We'll compare your selfie with this event's photos to find the ones you're in. This uses face recognition. <b>Your selfie is deleted once we send your link, and always within 24 hours.</b> We won't use it for anything else.</p>
+            <button type="button" className="ed-btn" onClick={() => { setConsent(true); setStep("selfie"); openCamera(); }}>Yes, use my selfie</button>
+            <button type="button" className="ed-link" onClick={noSelfie}>No thanks, use a guest code</button>
+            <p className="ed-quiet">Under 18? Ask a parent or guardian to do this with you. <a href={PRIVACY_EVENT_DROP} target="_blank" rel="noopener noreferrer">How Event Drop uses your selfie</a></p>
           </div>
         </div>
       )}

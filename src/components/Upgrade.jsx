@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useData } from "../lib/data";
 import { PLANS, TRIAL_DAYS, YEARLY_OFF, STORAGE_ADDON, buyStorage, daysLeft, rank, requestUpgrade, startTrial, stopStorage, waitForPaidPlan } from "../lib/plan";
-import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, convert, fmtPrice, loadPayments, loadPricing, payForPlan, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
+import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, confirmPayment, confirmUntilPaid, convert, fmtPrice, loadPayments, loadPricing, payForPlan, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
 import { money } from "../lib/format";
 import { locale, tx, txn } from "../lib/i18n";
 import { supabase } from "../supabase";
@@ -103,7 +103,8 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
         const how = await payForPlan(key, cycle, pay, pay === "USD" && auto, {
           completed: async () => {
             setBusy("confirming");
-            const p = await waitForPaidPlan(12);
+            await confirmUntilPaid(); // asks Bachs directly, so it doesn't depend on the webhook arriving
+            const p = await waitForPaidPlan(2);
             if (p) { onPlan?.(p); await reload?.(); setPick(null); toast(tx("Payment received. Welcome to {plan}!", { plan: tx(NAME[p.plan]) }), true); }
             else toast(tx("We're still confirming your payment. It can take a minute, so refresh shortly."));
             setBusy("");
@@ -304,11 +305,23 @@ export function PlanTab({ plan, onPlan }) {
     if (["buy", "renew", "cycle"].some((k) => u.searchParams.has(k))) { ["buy", "renew", "cycle"].forEach((k) => u.searchParams.delete(k)); window.history.replaceState(null, "", u); }
   }, []);
   useEffect(() => { supabase.rpc("jovita_quota").then(({ data }) => data && setQuota(data)).catch(() => {}); }, [plan.plan, plan.status]);
+  // Opening the Plan page: if a payment went through but Jovita wasn't told (closed the pop-up early, a lost webhook),
+  // ask Bachs now and switch the plan on
+  useEffect(() => {
+    if (waiting) return;
+    let gone = false;
+    confirmPayment().then(async (r) => {
+      if (gone || !(r?.applied > 0)) return;
+      const p = await waitForPaidPlan(2);
+      if (p) { onPlan?.(p); toast(tx("Payment received. Welcome to {plan}!", { plan: tx(NAME[p.plan]) }), true); }
+    }).catch(() => {});
+    return () => { gone = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Back from Bachs: wait for the webhook to switch the plan on (the browser's word alone never does)
   useEffect(() => {
     if (!waiting) return;
     let gone = false;
-    waitForPaidPlan().then((p) => {
+    confirmUntilPaid().then(() => waitForPaidPlan(2)).then((p) => {
       if (gone) return;
       setWaiting(false);
       const u = new URL(window.location.href); u.searchParams.delete("paid"); u.searchParams.delete("checkout_id"); window.history.replaceState(null, "", u);

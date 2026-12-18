@@ -5,13 +5,16 @@
 //   POST { action: "cancel" }                                       → the plan ends at the end of the paid period
 //   POST { action: "resume" }                                       → undo that (naira plans; USD subscriptions can't be revived)
 //   POST { action: "switch", plan: "pro" }                          → a smaller plan from the next payment
+//   POST { action: "sweep" }   (no login; pg_cron)              → the same check for every open checkout from the last 2 days
+//   POST { action: "confirm" }                                      → asks Bachs about this studio's open checkouts (last 2 days);
+//        any that were paid switch the plan on now → { applied, plan, plan_status, plan_until }. A safety net for the webhook.
 //
 // Prices are worked out HERE from the database (naira base, saved rates, buffer, offers), never taken from the browser.
-// Nothing here switches a plan on: only bachs-webhook does, once Bachs confirms the money.
+// A plan switches on only once Bachs itself confirms the money: through bachs-webhook, or "confirm" asking Bachs directly.
 //
 // Secrets: BACHS_SECRET_KEY (sk_sandbox_… for test mode, sk_live_… for live). Provided: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY.
 
-import { APP_URL, BachsError, bachs, db, rpc } from "../_shared/bachs.ts";
+import { APP_URL, BachsError, bachs, confirmCheckout, db, rpc } from "../_shared/bachs.ts";
 import { type Pricing, afterCredit, baseNgn, bonusDays, convert, creditFor, kindOf, newReference } from "../_shared/billing.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -82,6 +85,19 @@ Deno.serve(async (req) => {
   let b: Record<string, unknown> = {};
   try { b = await req.json(); } catch { /* empty */ }
   try {
+    // Background sweep (pg_cron, every 5 minutes): ask Bachs about every open checkout from the last 2 days and switch on
+    // any that were paid. Needs no login: it only acts on what Bachs itself confirms, and each payment applies once.
+    if (b.action === "sweep") {
+      const since = new Date(Date.now() - 2 * 864e5).toISOString();
+      const open = await db(`billing_checkouts?status=eq.open&checkout_id=not.is.null&created_at=gt.${since}&order=created_at.desc&limit=50&select=*`);
+      const out: Record<string, number> = {};
+      for (const c of open) {
+        let r = "error";
+        try { r = await confirmCheckout(c); } catch (e) { console.error("sweep", c.reference, String((e as Error).message)); }
+        out[r] = (out[r] || 0) + 1;
+      }
+      return json({ ok: true, checked: open.length, ...out });
+    }
     // Who's asking: their own login token, checked with Supabase
     const ur = await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, { headers: { Authorization: req.headers.get("Authorization") || "", apikey: env("SUPABASE_ANON_KEY") } });
     if (!ur.ok) return json({ error: "Please sign in again." }, 401);
@@ -113,6 +129,18 @@ Deno.serve(async (req) => {
       if (!url) throw new Error("Bachs didn't return a payment page.");
       await db(`billing_checkouts?reference=eq.${encodeURIComponent(reference)}`, { method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ checkout_id: chk.checkout_id || null }) });
       return json({ url, reference });
+    }
+
+    if (b.action === "confirm") {
+      const since = new Date(Date.now() - 2 * 864e5).toISOString();
+      const open = await db(`billing_checkouts?studio_id=eq.${s.id}&status=eq.open&checkout_id=not.is.null&created_at=gt.${since}&order=created_at.desc&limit=10&select=*`);
+      let applied = 0;
+      for (const c of open) {
+        try { if ((await confirmCheckout(c)) === "applied") applied++; }
+        catch (e) { console.error("confirm", c.reference, String((e as Error).message)); }
+      }
+      const [now] = await db(`studios?id=eq.${s.id}&select=plan,plan_status,plan_until&limit=1`);
+      return json({ applied, checked: open.length, plan: now?.plan, plan_status: now?.plan_status, plan_until: now?.plan_until });
     }
 
     const paidPlan = s.billing_provider === "bachs" && s.plan !== "free";

@@ -91,3 +91,103 @@ export function rows(list: [string, string][]) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 4px;border-top:1px solid #E4DCEE">${list.map(([k, v]) =>
     `<tr><td style="padding:10px 0;border-bottom:1px solid #E4DCEE;font:400 15px/1.4 ${F};color:#5E5069">${esc(k)}</td><td align="right" style="padding:10px 0;border-bottom:1px solid #E4DCEE;font:700 15px/1.4 ${F};color:#261433">${esc(v)}</td></tr>`).join("")}</table>`;
 }
+
+// ---------------------------------------------------------------- receipt, and switching a plan on once Bachs says it's paid
+export async function receipt(r: Record<string, any>, studioId: string) {
+  try {
+    const [s] = await db(`studios?id=eq.${studioId}&select=owner_id,owner_first_name,name,plan_autorenew`);
+    const to = s ? await ownerEmail(s.owner_id) : "";
+    if (!to) return;
+    const plan = PLAN_NAME[r.plan] || "Pro";
+    const list: [string, string][] = [
+      ["Plan", `Jovita ${plan}, ${r.cycle === "year" ? "yearly" : "monthly"}`],
+      ["Amount paid", fmtMoney(r.amount, r.currency)],
+      ...(Number(r.credit) > 0 ? [["Credit for unused days", `− ${fmtMoney(r.credit, "NGN")}`] as [string, string]] : []),
+      ["Paid until", fmtDate(r.period_end)],
+      ["Reference", String(r.reference || r.invoice_id || "")],
+      ["Date", fmtDate(new Date())],
+    ];
+    const html = emailShell({
+      eyebrow: "Payment received",
+      title: `Thank you, ${String(s.owner_first_name || "there").split(" ")[0]}. You're on ${plan}.`,
+      body: para(`We've received your payment for <b>${s.name ? s.name.replace(/[<>&"]/g, "") : "your studio"}</b>. Here's your receipt.`) + rows(list)
+        + para(s.plan_autorenew ? `Your plan renews automatically. You can cancel any time in Settings › Plan.` : `We'll email you a link to pay a week before ${fmtDate(r.period_end)}. Nothing is charged automatically.`),
+      button: { href: `${APP_URL()}/settings?tab=plan`, text: "See my plan" },
+      foot: "This is your receipt from Jovita (HorploadWorks), paid with Bachs.",
+    });
+    await sendMail(to, s.owner_first_name, `Receipt: Jovita ${plan} · ${fmtMoney(r.amount, r.currency)}`, html);
+  } catch (e) { console.error("receipt email", String((e as Error).message)); } // the payment stands either way
+}
+
+// A note to Jovita HQ (hello@getjovita.com) for every payment that comes in
+export async function notifyHQ(r: Record<string, any>, studioId: string) {
+  try {
+    const [s] = await db(`studios?id=eq.${studioId}&select=name,owner_first_name,owner_id`);
+    const who = s ? await ownerEmail(s.owner_id) : "";
+    const plan = PLAN_NAME[r.plan] || "Pro";
+    const kind = r.kind === "renewal" ? "renewal" : r.kind === "upgrade" ? "upgrade" : "new plan";
+    const html = emailShell({
+      eyebrow: "New payment",
+      title: `${s?.name || "A studio"} paid for ${plan}`,
+      body: rows([
+        ["Studio", String(s?.name || studioId)],
+        ["Owner", `${s?.owner_first_name || ""} ${who ? `(${who})` : ""}`.trim()],
+        ["Plan", `${plan}, ${r.cycle === "year" ? "yearly" : "monthly"} (${kind})`],
+        ["Amount", fmtMoney(r.amount, r.currency)],
+        ["Paid until", fmtDate(r.period_end)],
+        ["Reference", String(r.reference || r.invoice_id || "")],
+      ]),
+      button: { href: `${APP_URL()}/admin/`, text: "Open Jovita HQ" },
+      foot: "Sent to Jovita HQ for every plan payment.",
+    });
+    await sendMail("hello@getjovita.com", "Jovita HQ", `New payment: ${s?.name || "a studio"} · ${plan} · ${fmtMoney(r.amount, r.currency)}`, html);
+  } catch (e) { console.error("HQ payment note", String((e as Error).message)); }
+}
+
+// To the studio owner when a payment didn't go through, with a button to try again
+export async function failedEmail(studioId: string, o: { plan: string; amount: number; currency: string; auto?: boolean }) {
+  try {
+    const [s] = await db(`studios?id=eq.${studioId}&select=owner_id,owner_first_name`);
+    const to = s ? await ownerEmail(s.owner_id) : "";
+    if (!to) return;
+    const plan = PLAN_NAME[o.plan] || "Pro";
+    const html = emailShell({
+      eyebrow: "Payment didn't go through",
+      title: `Hi ${String(s.owner_first_name || "there").split(" ")[0]}, your payment for ${plan} didn't go through`,
+      body: para(o.auto
+        ? `We couldn't take your automatic payment of <b>${esc(fmtMoney(o.amount, o.currency))}</b> for Jovita ${plan}. Bachs will try again, or you can pay now so nothing changes.`
+        : `Your payment of <b>${esc(fmtMoney(o.amount, o.currency))}</b> for Jovita ${plan} didn't go through, so no money was taken for it and your plan hasn't changed. You can try again with the same or another way to pay.`),
+      button: { href: `${APP_URL()}/settings?tab=plan&buy=${o.plan}`, text: "Try again" },
+      foot: "Payments for Jovita are handled by Bachs for HorploadWorks.",
+    });
+    await sendMail(to, s.owner_first_name, `Your Jovita ${plan} payment didn't go through`, html);
+  } catch (e) { console.error("failed-payment email", String((e as Error).message)); }
+}
+
+// Ask Bachs directly whether one of Jovita's checkouts was paid, and if so switch the plan on (same step as the webhook,
+// billing_apply_payment, which applies each payment once). Used when the pop-up says paid or the Plan page opens, so a
+// late or missing webhook never leaves someone who paid on their old plan.
+//   → "applied" | "already" | "unpaid" | "no-checkout"
+export async function confirmCheckout(c: Record<string, any>) {
+  if (c.status === "paid") return "already";
+  if (!c.checkout_id) return "no-checkout";
+  const chk = await bachs("GET", `/v1/checkout-sessions/${encodeURIComponent(c.checkout_id)}`);
+  const ps = String(chk?.payment_status || "").toLowerCase(), st = String(chk?.status || "").toLowerCase();
+  const paid = ps === "succeeded" || ps === "paid" || st === "completed" || st === "paid";
+  if (!paid) {
+    if (st === "expired") await db(`billing_checkouts?reference=eq.${encodeURIComponent(c.reference)}&status=eq.open`, { method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ status: "expired" }) });
+    return "unpaid";
+  }
+  if (chk.reference && chk.reference !== c.reference) throw new Error("reference mismatch");
+  // Bachs created this session at our fixed price and says it's fully paid, so record that price (Bachs' own figures can
+  // come in other units, e.g. kobo)
+  const r = await rpc("billing_apply_payment", { p_reference: c.reference, p_amount: Number(c.amount), p_currency: String(c.currency), p_checkout_id: c.checkout_id,
+    p_charge_id: chk?.charge_id || chk?.payment_id || null, p_subscription_id: chk?.subscription_id || null });
+  if (!r) return "already";
+  if (r.replaced_subscription) {
+    await bachs("DELETE", `/v1/subscriptions/${encodeURIComponent(r.replaced_subscription)}`, { cancel_at_period_end: false, reason: "Replaced by a new Jovita payment" }).catch((e) => console.error("cancel old subscription", e.message));
+  }
+  await receipt(r, r.studio_id);
+  await notifyHQ(r, r.studio_id);
+  return "applied";
+}

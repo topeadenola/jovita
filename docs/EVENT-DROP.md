@@ -172,3 +172,18 @@ Added: `src/pages/Events.jsx`, `src/pages/EventGuest.jsx`, `src/lib/eventDrop.js
 Changed (17 Dec): WhatsApp sign-up and sending, photo checks, code cards read in group shots, region eu-west-1, 2-line consent, route times on the guest screens.
 Changed: `src/App.jsx` (routes), `src/components/Shell.jsx` (nav item), `src/components/Icon.jsx` (camera icon),
 `src/components/GalleryEditor.jsx` (`makeThumb` exported), `public/_headers` (camera allowed on `/e/*`), `package.json` and `package-lock.json` (`qrcode`).
+
+## Consent record (18 Dec)
+Each guest who agrees to the selfie is saved with the time (`event_guests.consent_at`), the event (`drop_id`) and the
+version of the wording they saw (`consent_version`, update 48). The version is set in `src/pages/EventGuest.jsx`
+(`CONSENT_VERSION`); change it whenever the wording changes and add the new wording here.
+
+- **selfie-2026-12-18**: "Find your photos with a selfie. We'll compare your selfie with this event's photos to find the
+  ones you're in. This uses face recognition. Your selfie is deleted once we send your link, and always within 24 hours.
+  We won't use it for anything else." Buttons: "Yes, use my selfie" / "No thanks, use a guest code". "Under 18? Ask a
+  parent or guardian to do this with you." Link: getjovita.com/privacy/#event-drop.
+- Guests before 18 Dec saw: "Before your selfie. Your selfie is used only to find you in today's photos. It's deleted
+  once your photos link is sent (24 hours at the latest)." Button: "I agree, and I'm 18 or over" (no version saved).
+
+The clean-up job (`jovita-event-drop-tick`, every minute, update 48) sends links that are due and deletes selfie face
+data once a link is sent, and always within 24 hours, even when nobody has a drop page open.

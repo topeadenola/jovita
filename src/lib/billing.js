@@ -53,7 +53,8 @@ function loadBachs() {
 // Pay for a plan in Bachs' pop-up. on.completed: Bachs says it's paid (the plan still only switches on when Bachs
 // confirms it to Jovita's server). on.closed: they closed it without paying. If the pop-up can't load, the full Bachs
 // page opens instead, as before.
-// The plan switches on only when Bachs confirms the payment to Jovita's server (bachs-webhook), never from this page.
+// The plan switches on only when Bachs itself confirms the payment to Jovita's server (bachs-webhook, or confirmPayment
+// asking Bachs directly), never on this page's word alone.
 export async function payForPlan(plan, cycle, currency = "NGN", autoRenew = false, on = {}) {
   const r = await call({ action: "checkout", plan, cycle, currency, auto_renew: autoRenew });
   if (!r?.url) throw new Error("Couldn't open the payment page");
@@ -76,6 +77,20 @@ export async function payForPlan(plan, cycle, currency = "NGN", autoRenew = fals
     opened?.catch?.(() => { if (!done) { done = true; window.location.assign(r.url); } });
   } catch { window.location.assign(r.url); return "page"; }
   return "popup";
+}
+// Ask Bachs directly whether this studio's recent checkouts were paid; any that were switch the plan on now.
+// → { applied, plan, plan_status, plan_until }. Safe to call any time (each payment is applied once).
+export const confirmPayment = () => call({ action: "confirm" });
+// After paying: ask Bachs until the payment is confirmed (or the webhook has switched the plan), up to about 30 seconds
+export async function confirmUntilPaid(tries = 10) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await confirmPayment();
+      if (r?.applied > 0 || (i > 0 && r?.checked === 0)) return r; // switched now, or nothing open left (the webhook did it)
+    } catch { /* try again */ }
+    await new Promise((res) => setTimeout(res, 3000));
+  }
+  return null;
 }
 export const cancelPlan = () => call({ action: "cancel" });
 export const resumePlan = () => call({ action: "resume" });

@@ -2,7 +2,8 @@
 //
 // Guests (no login, they hold the event's QR token or their own photos token):
 //   POST { action: "info", token }                                   → event name, studio, whether selfies work
-//   POST { action: "join", token, first_name, channel, email | whatsapp, route, consent } → { view_token, code }
+//   POST { action: "join", token, first_name, channel, email | whatsapp, route, consent, consent_version } → { view_token, code }
+//        consent_version: which consent wording the guest saw (e.g. "selfie-2026-12-18"), saved with the time and the event
 //   POST { action: "selfie", guest, image }                           → indexes the face (image is base64 JPEG). The image is never saved.
 //   POST { action: "mine", guest }                                    → the guest's photos (and the studio's promo, when filled in)
 //   POST { action: "forget", guest }                                  → deletes the guest and their face data
@@ -388,7 +389,8 @@ Deno.serve(async (req) => {
       const route = b.route === "code" || !FACES_ON() ? "code" : "selfie";
       if (route === "selfie" && b.consent !== true) return json({ error: "Please agree before taking a selfie." }, 400);
       try {
-        const [r] = await q("rpc/event_drop_join", { method: "POST", body: JSON.stringify({ p_token: b.token, p_first: first, p_email: email, p_whatsapp: whatsapp, p_channel: channel, p_route: route, p_consent: b.consent === true }) });
+        const consentVersion = route === "selfie" && b.consent === true ? String(b.consent_version || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "unknown" : null;
+        const [r] = await q("rpc/event_drop_join", { method: "POST", body: JSON.stringify({ p_token: b.token, p_first: first, p_email: email, p_whatsapp: whatsapp, p_channel: channel, p_route: route, p_consent: b.consent === true, p_consent_version: consentVersion }) });
         return json({ view_token: r.view_token, code: r.code, route });
       } catch (e) {
         const m = why(e);

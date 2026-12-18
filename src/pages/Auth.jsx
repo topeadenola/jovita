@@ -138,6 +138,7 @@ export default function Auth({ initial = "signup" }) {
           <button className="btn btn-primary" disabled={busy} type="submit">
             {busy ? tx("One moment…") : mode === "signup" ? tx("Create my studio") : mode === "signin" ? tx("Sign in") : tx("Send reset link")}
           </button>
+          {mode === "signup" && <p className="sub auth-legal">{tx("By creating a studio, you agree to our")} <a href="https://getjovita.com/terms/" target="_blank" rel="noopener noreferrer">{tx("Terms")}</a> {tx("and")} <a href="https://getjovita.com/privacy/" target="_blank" rel="noopener noreferrer">{tx("Privacy Policy")}</a>.</p>}
           <p className="sub" style={{ fontSize: 14 }}>
             {mode === "signup" ? <>{tx("Already have a studio?")}{" "}<button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode("signin")}>{tx("Sign in")}</button></>
               : <>{tx("New to Jovita?")}{" "}<button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode("signup")}>{tx("Create a studio")}</button></>}

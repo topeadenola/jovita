@@ -1,4 +1,4 @@
-# Builds the simple website pages (Help centre, About, Privacy) into public/landing/<page>/index.html
+# Builds the simple website pages (Help centre, About, Privacy, Terms) into public/landing/<page>/index.html
 # Run: python3 public/landing/pages/build.py
 import os, re, html as H
 
@@ -55,7 +55,7 @@ footer a{color:#D9CCE6}footer nav{display:flex;gap:20px;flex-wrap:wrap}
 def page(slug, title, desc, body, current):
     links = [("help", "Help centre"), ("about", "About"), ("privacy", "Privacy")]
     nav = "".join(f'<a href="/{k}/"{" aria-current=page" if k == current else ""} class="hide-sm">{n}</a>' for k, n in links)
-    foot = "".join(f'<a href="/{k}/">{n}</a>' for k, n in links)
+    foot = "".join(f'<a href="/{k}/">{n}</a>' for k, n in links + [("terms", "Terms")])
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -242,6 +242,7 @@ about_body = """
 # ---------------- PRIVACY ----------------
 PRIV = [
  ("who", "Who we are", """<p>Jovita ("we", "us") provides business software for creatives at getjovita.com and app.getjovita.com. This policy explains what personal information we collect, why, and the choices you have. If you have a question, email <a href="mailto:hello@getjovita.com">hello@getjovita.com</a>.</p>
+<p>Jovita is a product run by HorploadWorks Limited, a company registered in Nigeria (RC 9291902), of No 4 Akin Yemi Street, Lagos, Lagos State, Nigeria. HorploadWorks decides how your account data is used and is responsible for it. You can reach us at <a href="mailto:hello@getjovita.com">hello@getjovita.com</a> or by post at that address.</p>
 <p>There are two kinds of people whose information Jovita handles:</p>
 <ul><li><b>Creatives</b> who sign up and use Jovita to run their business ("you").</li><li><b>Their clients</b>, whose details a creative adds to Jovita, and who use client pages and galleries.</li></ul>
 <p>For creatives' own account information, we decide how it's used. For client information, the creative decides why it's collected and how it's used, and we process it on their behalf.</p>"""),
@@ -254,24 +255,46 @@ PRIV = [
 <h3>About clients</h3>
 <ul><li>Details the creative adds: name, email, phone, city and project details.</li>
 <li>What clients do on their page: when it was opened, contracts and releases signed (the typed name and time), payments reported, messages sent, and gallery favourites and downloads.</li></ul>"""),
+ ("event-drop", "Event Drop: finding your photos with a selfie", """<p>Some photographers use Event Drop at events. If you choose to use it, you scan a QR code, agree on screen and take a selfie. We compare your selfie with that event's photos to find the ones you're in, using Amazon Rekognition from Amazon Web Services. This creates a face template, which is biometric data.</p>
+<ul><li>We only do this if you say yes on the consent screen. You can skip the selfie and get your photos with your guest code instead.</li>
+<li>We use your selfie and face template only to find your photos at that event. We never sell them, share them for any other reason or use them to identify you anywhere else.</li>
+<li>We delete your selfie and face template as soon as your link is sent, and always within 24 hours.</li>
+<li>Face data taken from the event photos is deleted when the photographer closes the event, and no later than 3 days after the event, so guests have time to get their photos.</li>
+<li>We send your link by email, using Resend (with Brevo as a backup). If you choose WhatsApp, the photographer sends the link to you from their own WhatsApp.</li>
+<li>The photographer or event organiser decides to use Event Drop. We handle the data for them.</li>
+<li>You can withdraw your consent at any time by emailing <a href="mailto:hello@getjovita.com">hello@getjovita.com</a>, and we'll delete anything still held.</li></ul>
+<p>Event Drop uses automated face matching only to sort photos. It doesn't make any decision about you that has legal or similar effects. Event Drop isn't for children to use on their own: if you're under 18, a parent or guardian needs to agree and take the selfie with you, or you can use your guest code instead.</p>"""),
  ("use", "How we use it", """<ul><li>To provide Jovita: storing your work, showing client pages and galleries, sending the emails you ask us to send, and syncing your calendar.</li>
 <li>To send you account emails: sign-in links, password resets, trial and plan updates, and important service notices.</li>
 <li>To power Ask Jovita: when you ask a question, the relevant details from your studio are sent to our AI provider to create an answer. They are not used to train AI models.</li>
 <li>To keep Jovita safe, prevent abuse, and fix problems.</li>
 <li>To understand how Jovita is used, in summary, so we can improve it.</li></ul>
 <p>We never sell personal information, and we never use your clients' details to market to them.</p>"""),
+ ("why", "Why we use your information", """<ul><li><b>Running your account and plan:</b> needed to provide the service you signed up for.</li>
+<li><b>Billing and tax records:</b> we're required by law.</li>
+<li><b>Security, fraud prevention and usage summaries:</b> our legitimate interest in keeping Jovita safe and working.</li>
+<li><b>Event Drop face matching:</b> your explicit consent.</li>
+<li><b>Google Calendar connection:</b> your consent, which you can withdraw by disconnecting it.</li></ul>"""),
  ("share", "Who we share it with", """<p>We use a small number of trusted providers to run Jovita. They only process information to provide their service to us:</p>
 <ul><li><b>Supabase</b> for our database, sign-in and file storage (hosted in London, United Kingdom).</li>
 <li><b>Cloudflare</b> to host and protect our website and app, and to count visits to our website without cookies.</li>
 <li><b>Brevo</b> and <b>Resend</b> to send emails.</li>
 <li><b>Anthropic</b> to power Ask Jovita.</li>
 <li><b>Google</b>, only if you connect Google Calendar.</li>
-<li><b>Payment providers</b> you choose (Paystack, Flutterwave, PayPal, Stripe). Clients pay the creative directly through these providers; we don't receive or store card details.</li></ul>
+<li><b>Payment providers</b> you choose (Paystack, Flutterwave, PayPal, Stripe). Clients pay the creative directly through these providers; we don't receive or store card details.</li>
+<li><b>Amazon Web Services</b> (Amazon Rekognition): face matching for Event Drop, in Ireland (eu-west-1).</li>
+<li><b>Resend</b> (with <b>Brevo</b> as a backup): sending Event Drop photo links by email. We don't use a WhatsApp or SMS provider: WhatsApp links are sent by the photographer from their own WhatsApp.</li>
+<li><b>Bachs</b>, through HorploadWorks's business account: taking payments for Jovita plans.</li></ul>
+<p>When you pay for a Jovita plan, the payment is handled through HorploadWorks's business account with Bachs. We see your name, email, plan, amounts and whether each payment went through. We never see or store your full card number.</p>
 <p>We may also share information if the law requires it, or to protect the rights and safety of our users.</p>"""),
- ("keep", "How long we keep it", """<p>We keep your information while your account is open. Galleries can be set to expire. If you delete your account, we delete your studio and its content within 30 days, apart from what we must keep by law (for example, records of payments to us) and backups, which are overwritten in the normal course.</p>"""),
+ ("keep", "How long we keep it", """<p>We keep your information while your account is open. Galleries can be set to expire. If you delete your account, we delete your studio and its content within 30 days, apart from what we must keep by law (for example, records of payments to us) and backups, which are overwritten in the normal course.</p>
+<ul><li><b>Event Drop selfies and face templates:</b> deleted once your link is sent, always within 24 hours.</li>
+<li><b>Event photo face data:</b> deleted when the event closes, and no later than 3 days after the event.</li>
+<li><b>Invoices and payment records:</b> kept for 6 years, because the tax office can audit up to six years back.</li></ul>"""),
  ("rights", "Your choices and rights", """<p>Depending on where you live (including under the UK GDPR, the EU GDPR and the Nigeria Data Protection Act), you can ask to see, correct, download or delete your personal information, or object to how it's used. Email <a href="mailto:hello@getjovita.com">hello@getjovita.com</a> and we'll reply within 30 days.</p>
 <p><b>If you're a client</b> of a creative who uses Jovita, please contact that creative first, as they control your information. We'll help them respond.</p>
-<p>You can also complain to your local data protection authority, for example the ICO in the UK or the NDPC in Nigeria.</p>"""),
+<p>Where we rely on your consent, you can withdraw it at any time: for Event Drop, email <a href="mailto:hello@getjovita.com">hello@getjovita.com</a> and we'll delete anything still held; for Google Calendar, disconnect it in Settings › Connections. Withdrawing doesn't affect what was done before.</p>
+<p>You can also complain to your local data protection authority, for example the ICO in the UK or the NDPC in Nigeria. If you're in the EU, you can complain to the data protection authority in the country where you live.</p>"""),
  ("security", "Security", """<p>Information is encrypted in transit and at rest. Each studio can only see its own data, enforced in the database itself. Secret keys are stored encrypted and are never shown in the app. No system is perfectly secure, but we work hard to protect your information and will tell you promptly if a breach affects you.</p>"""),
  ("cookies", "Cookies and local storage", """<p>We use only what's needed to run Jovita: keeping you signed in and remembering your language and display settings. We don't use advertising cookies. To see how many people visit our website, we use Cloudflare Web Analytics, which doesn't use cookies, doesn't track you across sites and doesn't identify you.</p>"""),
  ("children", "Children", """<p>Jovita is for adults running a business. Creatives may add information about children they photograph (for example, at a family session), with a parent or guardian's permission. We don't knowingly let children create accounts.</p>"""),
@@ -283,7 +306,7 @@ priv_body = f"""
 <p class="eyebrow">Privacy</p>
 <h1>Privacy policy</h1>
 <p class="lead">Plain words on what we collect, why, and how you stay in control.</p>
-<p class="meta">Last updated 2 November 2026</p>
+<p class="meta">Last updated 18 December 2026</p>
 </div></section>
 <div class="wrap layout">
 {toc([(i, t) for i, t, _ in PRIV])}
@@ -291,12 +314,49 @@ priv_body = f"""
 <h2 id="contact">Contact us</h2><p>Email <a href="mailto:hello@getjovita.com">hello@getjovita.com</a> with any privacy question or request.</p></div>
 </div>"""
 
+
+# ---------------- TERMS OF SERVICE ----------------
+TERMS = [
+ ("who", "1. Who you're dealing with", """<p>Jovita is a product run by HorploadWorks Limited, a company registered in Nigeria (RC 9291902), of No 4 Akin Yemi Street, Lagos, Lagos State, Nigeria. When you pay for a Jovita plan, the charge may show as "Jovita by HorploadWorks". By creating a studio, you agree to these terms.</p>"""),
+ ("plans", "2. Plans, prices and currency", """<p>Jovita has a Free plan and two paid plans: Pro (₦15,000 a month or ₦171,000 a year) and Studio (₦30,000 a month or ₦342,000 a year). Our prices are set in naira. On our website and in the app you can also see them in pounds, dollars, euros or CFA, worked out with that day's exchange rate as a guide. You pay in naira, or in US dollars where we offer it; a dollar price is worked out from naira with that day's rate, so it can change slightly from one payment to the next. Some features, like Event Drop, are only on certain plans.</p>"""),
+ ("trial", "3. Free trial", """<p>New studios can try Pro free for 7 days with no card. When the trial ends, you go back to Free unless you choose to upgrade.</p>"""),
+ ("renewal", "4. Renewal", """<p>If you pay in naira, your plan doesn't renew by itself. We email you a link to pay 7 days and 1 day before your plan ends. If you haven't paid by the end date, you keep your plan for 3 more days, then move to Free.</p>
+<p>If you pay in US dollars and choose to renew automatically, your plan renews at the end of each month or year using the card you gave us, until you cancel. We'll email you at least 7 days before a yearly plan renews, with the price.</p>"""),
+ ("cancel", "5. Cancelling and refunds", """<p>You can cancel any time in Settings › Plan. You keep your paid plan until the end of the period you've paid for, then move to Free and keep everything you made, within the Free plan's limits.</p>
+<ul><li><b>Monthly plans:</b> we don't refund monthly payments, including part-used months.</li>
+<li><b>Yearly plans:</b> if you cancel and ask for a refund within 14 days of a yearly payment, including a renewal, we'll refund it in full. After 14 days, we don't refund the rest of the year.</li>
+<li><b>Changing plans:</b> if you upgrade or downgrade, any refund is limited to your most recent payment.</li>
+<li><b>How to ask:</b> email MAIL from your account email. Refunds go back to the way you paid.</li></ul>
+<p>If you live in a country whose consumer laws give you more rights, nothing here takes those away.</p>"""),
+ ("yours", "6. Your work stays yours", """<p>You own your photos, videos, contracts and client details. You give us permission only to store, process and show them so Jovita can work for you. We don't use your work to advertise Jovita without asking you first.</p>"""),
+ ("data", "7. Your clients' and guests' data", """<p>When you add your clients' details or run Event Drop at an event, you decide what is collected and why, and we handle it for you, on your instructions. You're responsible for having a good reason to collect it and for telling your clients and guests how it's used.</p>"""),
+ ("event-drop", "8. Event Drop rules", """<p>If you use Event Drop, you agree to: show the Event Drop notice at the event; let guests get their photos with a guest code instead of a selfie; not use Event Drop to identify or track people who haven't agreed; and close the event when you're done so face data is deleted.</p>"""),
+ ("ai", "9. Ask Jovita (AI)", """<p>Ask Jovita uses AI to help you write and find things. Its answers can be wrong, so check anything important, like prices, dates or contract terms, before you rely on it.</p>"""),
+ ("fair-use", "10. Fair use, storage and suspension", """<p>Don't use Jovita for anything illegal, to send spam, or to store content you don't have the right to. Each plan has a storage limit. We may suspend an account that breaks these terms, and we'll tell you why unless the law stops us.</p>"""),
+ ("liability", "11. Availability and liability", """<p>We work hard to keep Jovita running and your data backed up, but we can't promise it will never go down. Keep your own copies of important files. Our total liability to you is limited to what you paid us in the 12 months before the claim, except where the law doesn't allow a limit.</p>"""),
+ ("law", "12. Governing law", """<p>These terms are governed by the laws of the Federal Republic of Nigeria, and the courts of Lagos State will hear any dispute. If you're a consumer elsewhere, you keep the protections of the law where you live.</p>"""),
+ ("changes", "13. Changes and contact", """<p>We'll tell you by email or in the app at least 30 days before an important change takes effect. Questions go to MAIL.</p>"""),
+]
+TERMS = [(i, t, b.replace("MAIL", '<a href="mailto:hello@getjovita.com">hello@getjovita.com</a>')) for i, t, b in TERMS]
+terms_body = f"""
+<section class="hero"><div class="wrap">
+<p class="eyebrow">Terms</p>
+<h1>Terms of Service</h1>
+<p class="lead">The agreement between your studio and Jovita, in plain words.</p>
+<p class="meta">Last updated 18 December 2026</p>
+</div></section>
+<div class="wrap layout">
+{toc([(i, t) for i, t, _ in TERMS])}
+<div class="prose">{"".join(f'<h2 id="{i}">{t}</h2>{b}' for i, t, b in TERMS)}</div>
+</div>"""
+
 os.makedirs(os.path.join(ROOT, "pages"), exist_ok=True)
 open(os.path.join(ROOT, "pages", "pages.css"), "w").write(CSS.strip() + "\n")
 for slug, title, desc, body in [
     ("help", "Help centre", "Short answers for running your creative business in Jovita: email, quotes, invoices, galleries and Ask Jovita.", help_body),
     ("about", "About us", "Jovita is the friendly business assistant for photographers, videographers, makeup artists and content creators.", about_body),
-    ("privacy", "Privacy policy", "How Jovita collects, uses and protects personal information.", priv_body)]:
+    ("privacy", "Privacy policy", "How Jovita collects, uses and protects personal information.", priv_body),
+    ("terms", "Terms of Service", "The terms for using Jovita: plans, renewal, refunds, your work and Event Drop.", terms_body)]:
     os.makedirs(os.path.join(ROOT, slug), exist_ok=True)
     open(os.path.join(ROOT, slug, "index.html"), "w").write(page(slug, title, desc, body, slug))
-print("built help, about, privacy")
+print("built help, about, privacy, terms")
