@@ -11,6 +11,7 @@ import { useUi } from "./Shell";
 import { fill, values } from "../lib/merge";
 import SendContract from "./SendContract";
 import CallSheetEditor from "./CallSheetEditor";
+import { ProjectChecklist } from "./ShootChecklist";
 
 export default function ProjectDrawer({ id, onClose, onNewInvoice }) {
   const { project, client, clients = [], invoices, templates, update, remove, studio, bookings = [] } = useData();
@@ -76,6 +77,7 @@ export default function ProjectDrawer({ id, onClose, onNewInvoice }) {
             <select id="pd-dep" value={p.deposit_paid ? "y" : "n"} onChange={(e) => set({ deposit_paid: e.target.value === "y" })}><option value="n">{tx("Not paid")}</option><option value="y">{tx("Paid")}</option></select></div>
         </div>
       </section>
+      <ProjectChecklist key={p.id} project={p} />
       <form className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }} onSubmit={async (e) => {
         e.preventDefault();
         if (!f.title.trim()) return toast(tx("Say what the job is, e.g. Engagement shoot."));

@@ -5,7 +5,7 @@ import { setLinkStudio } from "./links";
 const DataCtx = createContext(null);
 export const useData = () => useContext(DataCtx);
 
-const TABLES = ["clients", "projects", "invoices", "session_types", "bookings", "galleries", "messages", "templates", "expenses", "subscriptions", "calendar_connections", "calendar_busy"];
+const TABLES = ["clients", "projects", "invoices", "session_types", "bookings", "galleries", "messages", "templates", "expenses", "subscriptions", "calendar_connections", "calendar_busy", "shoot_checklists"];
 
 export function DataProvider({ session, children }) {
   const [state, setState] = useState({ loading: true, error: null, studio: null });

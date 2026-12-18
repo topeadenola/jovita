@@ -1653,3 +1653,35 @@ body{transition:background-color .2s}
 .kind-switch button{border:0;background:transparent;font:inherit;font-size:13px;font-weight:700;color:var(--muted);padding:6px 12px;border-radius:999px;cursor:pointer}
 .kind-switch button[aria-checked="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(38,20,51,.12)}
 .kind-switch button:disabled{cursor:not-allowed;opacity:.5}
+
+/* Shoot checklist (update 43): the template card and Jo's banner on the dashboard, and each shoot's list in the project */
+.ck-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.ck-card,.ck-proj{display:flex;flex-direction:column;gap:12px}
+.ck-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ck-head .jo{flex:none}
+.ck-template{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ck-trow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.ck-trow:first-child{border-top:0}
+.ck-ttext{flex:1;min-width:0;text-align:left;background:none;border:0;padding:6px 0;font:inherit;font-size:15px;color:var(--ink);cursor:text;overflow-wrap:anywhere}
+.ck-rename{flex:1;min-width:0;font:inherit;font-size:15px;padding:6px 10px;border:1px solid var(--plum);border-radius:var(--r-sm,8px)}
+.ck-tools{display:flex;gap:2px;flex:none}
+.ck-icon{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--muted);font-size:16px;cursor:pointer}
+.ck-icon:hover:not(:disabled){background:var(--lilac);color:var(--ink)}
+.ck-icon:disabled{opacity:.3;cursor:default}
+.ck-icon svg{width:16px;height:16px}
+.ck-icon:focus-visible,.ck-ttext:focus-visible{outline:2px solid var(--plum);outline-offset:2px}
+.ck-del:hover:not(:disabled){color:var(--danger);background:var(--danger-tint)}
+.ck-add{display:flex;gap:8px}
+.ck-add input{flex:1;min-width:0}
+.ck-missing{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:var(--r-md);background:var(--lilac);font-size:14px;font-weight:600}
+.ck-bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden}
+.ck-bar span{display:block;height:100%;background:var(--plum);border-radius:999px;transition:width .3s ease}
+.ck-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ck-items li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.ck-items li:first-child{border-top:0}
+.ck-items .check{flex:1;font-size:15px;align-items:center;min-height:36px}
+.ck-items li.done .check{color:var(--muted);text-decoration:line-through}
+.ck-nudge{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--lilac);border-color:var(--lilac)}
+.ck-nudge-text{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}
+.ck-nudge-text b{font-size:17px}
+@media (prefers-reduced-motion: reduce){.ck-bar span{transition:none}}

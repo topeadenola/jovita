@@ -11,6 +11,7 @@ import { lastMonths, summary } from "../lib/accounting";
 import { locale } from "../lib/i18n";
 import { loadSampleData } from "../lib/sample";
 import { tx, txn } from "../lib/i18n";
+import { ChecklistCard, ChecklistNudge } from "../components/ShootChecklist";
 
 // A note for the month: last month's result, a goal for this one built from the studio's own numbers, and a line to keep going.
 // Changes every month; the studio can hide it until next month.
@@ -143,6 +144,7 @@ export default function Today() {
           <p className="sub" style={{ marginTop: 6, fontSize: 17 }}>{fday(new Date().toISOString())} · {todos.length ? txn(todos.length, "{n} thing needs you today", "{n} things need you today") : tx("You're all caught up. Enjoy the shoot!")}</p></div>
         <Link className="btn btn-secondary" to="/projects"><Icon name="folder" />{tx("Open pipeline")}</Link>
       </div>
+      <ChecklistNudge />
       <MonthNote data={{ invoices, expenses: expenses || [], subscriptions: subscriptions || [] }} home={home} />
       <div className="grid g-4">
         <Link to="/money?tab=invoices" className="card stat hero" style={{ textDecoration: "none" }}><p className="label">{tx("Owed to you")}</p><p className="val num">{owed.main}</p>
@@ -190,6 +192,7 @@ export default function Today() {
             ))}
             {!recent.length && <p className="sub">{tx("No messages yet. Clients can write to you from their portal.")}</p>}
           </section>
+          <ChecklistCard />
         </div>
       </div>
       <SpotlightStrip />
