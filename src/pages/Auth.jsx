@@ -45,6 +45,13 @@ export default function Auth({ initial = "signup" }) {
           options: { data: { first_name: f.first, studio_name: f.studio }, emailRedirectTo: window.location.origin, captchaToken },
         });
         if (error) throw error;
+        // This email already has an account: Supabase answers "OK" without creating anything (so nobody can guess
+        // which emails are registered). Say so plainly and switch to Sign in with the email filled in.
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setMode("signin");
+          setMsg({ ok: false, text: tx("This email already has a Jovita account. Sign in with your password, or tap Forgot password.") });
+          return;
+        }
         if (!data.session) {
           // Testing mode confirms accounts instantly, so sign straight in
           const { error: e2 } = await supabase.auth.signInWithPassword({ email: f.email, password: f.password });
