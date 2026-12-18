@@ -503,7 +503,7 @@ a:hover .jo-logo .jo-wink{animation:logoWink .6s ease 1}
 <p id="jv-studio-offer" class="jv-offer" hidden></p>
 <p style="margin: 0; font-size: 15px; color: #5E5069;">For busy studios and teams.</p>
 <div style="display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 22px;"><span>Everything in Pro</span><span>Ask Jovita, unlimited</span><span>Priority help from the Jovita team</span><span>1 TB storage, with RAW photo support</span></div>
-<a href="https://app.getjovita.com/signup" data-app="/signup" class="jv-btn" style="margin-top: auto; text-align: center; font-weight: 700; font-size: 15px; background: #261433; color: #FFFFFF; text-decoration: none; border-radius: 14px; padding: 14px;">Choose Studio</a>
+<a id="jv-buy-studio" href="https://app.getjovita.com/settings?tab=plan&buy=studio&cycle=month" data-app="/settings?tab=plan&buy=studio&cycle=month" class="jv-btn" style="margin-top: auto; text-align: center; font-weight: 700; font-size: 15px; background: #261433; color: #FFFFFF; text-decoration: none; border-radius: 14px; padding: 14px;">Choose Studio</a>
 </article>
 </div>
 </div>
@@ -600,7 +600,7 @@ if (/(^|; )jv_in=1/.test(document.cookie)) {
 }
 const state = { career: 0, cur: "NGN", cycle: "month" };
 // Built-in monthly prices (HQ prices replace these when they load). Yearly = 12 months less 5%.
-const BASE = { NGN: { free: 0, pro: 19500, studio: 39000 }, GBP: { free: 0, pro: 15, studio: 32 }, USD: { free: 0, pro: 19, studio: 39 }, EUR: { free: 0, pro: 18, studio: 36 }, XOF: { free: 0, pro: 11500, studio: 23000 } };
+const BASE = { NGN: { free: 0, pro: 15000, studio: 30000 }, GBP: { free: 0, pro: 9, studio: 17 }, USD: { free: 0, pro: 12, studio: 23 }, EUR: { free: 0, pro: 11, studio: 19 }, XOF: { free: 0, pro: 11500, studio: 23000 } };
 const yearly = (m) => { const v = m * 12 * 0.95; return v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v); };
 document.querySelectorAll(".jv-cycle button").forEach((b) => b.onclick = () => { state.cycle = b.dataset.cycle; document.querySelectorAll(".jv-cycle button").forEach((x) => x.setAttribute("aria-pressed", x === b)); render(); });
 const $ = (id) => document.getElementById(id);
@@ -639,40 +639,57 @@ function render() {
   r.currencies.forEach((k) => { const b = document.createElement("button"); b.type = "button"; b.className = "jv-cur"; b.setAttribute("aria-pressed", k.sel); b.style.cssText = k.style; b.textContent = k.label; b.onclick = k.pick; cs.append(b); });
   showPrices();
 }
-// Live prices and offers from Jovita HQ. Offers are for new subscribers; people already paying keep their price.
+// Live prices from Jovita HQ (update 45): naira is the base; £ / $ / € / CFA use the day's saved rate (plus HQ's buffer %),
+// rounded UP to a clean price ($10.77 → $11, £8.40 → £9, CFA to the next 100). Same maths as the app and the server.
+// Offers are for new subscribers. Paying happens in the app with Bachs (naira, or US dollars where offered).
 let LIVE = null;
 function fmtMoney(cur, v) {
   const g = (x, sep) => String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
   return { NGN: "₦" + g(v, ","), GBP: "£" + g(v, ","), USD: "$" + g(v, ","), EUR: g(v, " ") + " €", XOF: g(v, " ") + " F CFA" }[cur] || g(v, ",") + " " + cur;
 }
 function offerAmount(v, pct) { const x = v * (100 - pct) / 100; return x >= 1000 ? Math.round(x / 100) * 100 : Math.round(x); }
+function roundUp(cur, v) { const x = Math.round(v * 1e6) / 1e6; return cur === "XOF" ? Math.ceil(x / 100) * 100 : Math.ceil(x); }
+// A naira amount in the chosen currency (null when that rate isn't saved yet)
+function inCur(ngn, cur) {
+  if (cur === "NGN" || !ngn) return Math.round(ngn);
+  const r = LIVE && Number(LIVE.rates[cur]);
+  if (!(r > 0)) return null;
+  return roundUp(cur, ngn / r * (1 + (Number(LIVE.buffer) || 0) / 100));
+}
 function applyLive() { showPrices(); }
 // Shows every plan's price for the chosen currency and Monthly / Yearly, with any HQ offer
 function showPrices() {
   const yr = state.cycle === "year";
+  const buy = $("jv-buy-studio");
+  if (buy) { const path = "/settings?tab=plan&buy=studio&cycle=" + (yr ? "year" : "month"); buy.dataset.app = path; buy.href = APP_URL + path; }
   ["free", "pro", "studio"].forEach((plan) => {
-    const row = LIVE && LIVE.prices.find((x) => x.plan === plan && x.currency === state.cur);
-    const monthly = row ? Number(row.monthly_amount) : BASE[state.cur][plan];
     const el = $("jv-" + plan), note = $("jv-" + plan + "-offer"), yn = $("jv-" + plan + "-year"), per = el.parentElement.querySelector(".jv-per");
+    const row = LIVE && LIVE.base.find((x) => x.plan === plan);
     const off = plan !== "free" && LIVE && LIVE.offers.find((o) => o.plan === plan);
-    const m = off ? offerAmount(monthly, off.percent_off) : monthly;
+    let monthly, yearlyP, full;
+    if (row) {
+      const m = Number(row.monthly), y = Number(row.yearly);
+      monthly = inCur(off ? offerAmount(m, off.percent_off) : m, state.cur); yearlyP = inCur(off ? offerAmount(y, off.percent_off) : y, state.cur); full = inCur(m, state.cur);
+    }
+    if (monthly == null) { monthly = full = BASE[state.cur][plan]; yearlyP = yearly(monthly); } // no live price for this currency yet
     if (yr && monthly > 0) {
-      el.textContent = fmtMoney(state.cur, yearly(m)); per.textContent = " / year";
-      yn.textContent = "Like " + fmtMoney(state.cur, Math.round(yearly(m) / 12)) + " a month. You save " + fmtMoney(state.cur, m * 12 - yearly(m)) + "."; yn.hidden = false;
-    } else { el.textContent = fmtMoney(state.cur, m); per.textContent = " / month"; yn.hidden = true; }
+      el.textContent = fmtMoney(state.cur, yearlyP); per.textContent = " / year";
+      yn.textContent = "Like " + fmtMoney(state.cur, roundUp(state.cur, yearlyP / 12)) + " a month. You save " + fmtMoney(state.cur, Math.max(0, full * 12 - yearlyP)) + "."; yn.hidden = false;
+    } else { el.textContent = fmtMoney(state.cur, monthly); per.textContent = " / month"; yn.hidden = true; }
     if (off && !yr) {
       const ends = off.ends_at ? " Offer ends " + new Date(off.ends_at).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + "." : "";
-      const long = off.months ? (off.months === 1 ? "First month" : "First " + off.months + " months") + ", then " + fmtMoney(state.cur, monthly) + "." : "For as long as you stay.";
-      note.innerHTML = ""; const bb = document.createElement("b"); bb.textContent = "★ " + off.percent_off + "% off" + (off.label ? " · " + off.label : "") + " "; const was = document.createElement("s"); was.textContent = fmtMoney(state.cur, monthly); bb.append(was); note.append(bb, document.createTextNode(long + ends)); note.hidden = false;
+      const long = off.months ? (off.months === 1 ? "First month" : "First " + off.months + " months") + ", then " + fmtMoney(state.cur, full) + "." : "For as long as you stay.";
+      note.innerHTML = ""; const bb = document.createElement("b"); bb.textContent = "★ " + off.percent_off + "% off" + (off.label ? " · " + off.label : "") + " "; const was = document.createElement("s"); was.textContent = fmtMoney(state.cur, full); bb.append(was); note.append(bb, document.createTextNode(long + ends)); note.hidden = false;
     } else note.hidden = true;
   });
 }
 (async () => {
   const c = window.JV_CONFIG; if (!c?.supabaseUrl) return;
   try {
-    const res = await fetch(c.supabaseUrl + "/rest/v1/rpc/public_pricing", { method: "POST", headers: { apikey: c.supabaseKey, "Content-Type": "application/json" }, body: "{}" });
+    const res = await fetch(c.supabaseUrl + "/rest/v1/rpc/billing_pricing", { method: "POST", headers: { apikey: c.supabaseKey, "Content-Type": "application/json" }, body: "{}" });
     if (!res.ok) return;
-    const d = await res.json(); if (d && Array.isArray(d.prices) && d.prices.length) { LIVE = { prices: d.prices, offers: d.offers || [] }; applyLive(); }
+    const d = await res.json();
+    if (d && Array.isArray(d.base) && d.base.length) { LIVE = { base: d.base, rates: d.rates || {}, buffer: d.buffer_pct || 0, offers: d.offers || [] }; applyLive(); }
   } catch { /* offline: the built-in prices stay */ }
 })();
 render();
@@ -765,7 +782,7 @@ document.querySelectorAll("#ob-grid button").forEach((b) => b.onclick = () => {
     const cur = CUR[lang] || "NGN";
     if (typeof state !== "undefined" && state.cur !== cur) { state.cur = cur; render(); doNode(document.body); }
     // The app opens in the same language
-    document.querySelectorAll("[data-app]").forEach((a) => { a.href = APP_URL + a.dataset.app + (lang !== "en" ? "?lang=" + lang : ""); });
+    document.querySelectorAll("[data-app]").forEach((a) => { a.href = APP_URL + a.dataset.app + (lang !== "en" ? (a.dataset.app.includes("?") ? "&" : "?") + "lang=" + lang : ""); });
     sel.value = lang;
     if (save) try { localStorage.setItem("jovita-lang", lang); } catch {}
     busy = false;

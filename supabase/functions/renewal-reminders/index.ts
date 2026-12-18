@@ -87,7 +87,8 @@ Deno.serve(async () => {
   const h = { Authorization: `Bearer ${key}`, apikey: key, Accept: "application/json", "Content-Type": "application/json" };
   const now = Date.now();
   const from = new Date(now - 2 * DAY).toISOString(), to = new Date(now + 11 * DAY).toISOString();
-  const r = await fetch(`${base}/rest/v1/studios?select=*&plan=neq.free&plan_until=gte.${from}&plan_until=lte.${to}`, { headers: h });
+  // Bachs plans (update 45) have their own reminders, pay links and grace period in billing-daily
+  const r = await fetch(`${base}/rest/v1/studios?select=*&plan=neq.free&plan_until=gte.${from}&plan_until=lte.${to}&or=(billing_provider.is.null,billing_provider.neq.bachs)`, { headers: h });
   const studios = r.ok ? await r.json() : [];
   let sent = 0, ended = 0;
   for (const s of studios) {

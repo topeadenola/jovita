@@ -41,6 +41,8 @@ function Studio() {
     if (loading) return;
     let to = null; try { to = sessionStorage.getItem("jovita-after-login"); sessionStorage.removeItem("jovita-after-login"); } catch { /* ignore */ }
     if (to && /^\/events\/join\/[0-9a-f-]{36}$/i.test(to)) go(to, { replace: true });
+    // "Choose Studio" on getjovita.com: straight to the payment step after signing in
+    if (to && /^\/settings\?tab=plan&buy=(pro|studio)(&cycle=(month|year))?(&lang=[a-z]{2})?$/.test(to)) go(to, { replace: true });
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) return <div className="loading">{tx("Loading your studio…")}</div>;
   if (error) return <div className="loading"><p className="err">{error}</p></div>;
@@ -81,10 +83,12 @@ function ToSite() {
 
 // Signed out: the home page is the Jovita landing page (public/landing), with Sign in and Start free
 function SignedOut() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   useEffect(() => { markSignedIn(false); if (pathname === "/") window.location.replace(siteUrl("/")); if (pathname.startsWith("/admin")) window.location.replace("/admin/"); }, [pathname]);
   // An editor invite opened while signed out: come back to it after signing in
   if (pathname.startsWith("/events/join/")) { try { sessionStorage.setItem("jovita-after-login", pathname); } catch { /* private window */ } }
+  // A plan picked on getjovita.com: come back to its payment step after signing in (or signing up)
+  if (pathname === "/settings" && /[?&]buy=(pro|studio)/.test(search)) { try { sessionStorage.setItem("jovita-after-login", pathname + search); } catch { /* private window */ } }
   return pathname === "/" ? <div className="loading">{tx("Loading…")}</div> : <Navigate to="/login" replace />;
 }
 

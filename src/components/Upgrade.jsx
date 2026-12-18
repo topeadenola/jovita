@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useData } from "../lib/data";
-import { PLANS, TRIAL_DAYS, YEARLY_OFF, STORAGE_ADDON, buyStorage, changePlan, daysLeft, loadPrices, offerPrice, openBilling, rank, requestUpgrade, startCheckout, startTrial, stopStorage, undoChange, waitForPaidPlan, waitForPlan, yearlyPrice } from "../lib/plan";
+import { PLANS, TRIAL_DAYS, YEARLY_OFF, STORAGE_ADDON, buyStorage, daysLeft, rank, requestUpgrade, startTrial, stopStorage, waitForPaidPlan } from "../lib/plan";
+import { CURRENCY_LABEL, DISPLAY_CURRENCIES, cancelPlan, convert, fmtPrice, loadPayments, loadPricing, payForPlan, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
 import { money } from "../lib/format";
 import { locale, tx, txn } from "../lib/i18n";
 import { supabase } from "../supabase";
@@ -28,30 +29,49 @@ export function PlanBadge({ plan, onOpen }) {
 }
 
 // The three plans side by side, used in the sheet and in Settings.
-// Every plan can be picked except the one you're on. Picking one shows a short summary, then the secure payment page.
-export function PlanCards({ plan, onPlan, compact }) {
+// Prices are in naira (the base) and shown in £ / $ / € / CFA with today's saved rate, rounded up to a clean price.
+// Payment is always taken by Bachs in naira (or US dollars, when that's switched on for Jovita's Bachs account), and the
+// plan only switches on when Bachs confirms the payment to Jovita's server (bachs-webhook).
+// ask: { plan, cycle, n } opens the payment step straight away (Pay now, a link from the website, or a reminder email)
+export function PlanCards({ plan, onPlan, compact, ask }) {
   const { studio, reload } = useData();
   const toast = useToast();
-  const [prices, setPrices] = useState({});
+  const [pricing, setPricing] = useState(null);
   const [busy, setBusy] = useState("");
   const [asked, setAsked] = useState("");
-  const [pick, setPick] = useState(null); // plan key being confirmed
-  const [cycle, setCycle] = useState(studio.plan_cycle || "month");
-  useEffect(() => { loadPrices(studio.home_currency).then(setPrices); }, [studio.home_currency]);
+  const [pick, setPick] = useState(ask?.plan || null); // plan key being confirmed
+  const [cycle, setCycle] = useState(ask?.cycle || studio.plan_cycle || "month");
+  const [cur, setCur] = useState(() => (DISPLAY_CURRENCIES.includes(studio.home_currency) ? studio.home_currency : "NGN"));
+  const [pay, setPay] = useState("NGN"); // the currency Bachs charges
+  const [auto, setAuto] = useState(false); // USD only: renew automatically
+  const [quote, setQuote] = useState(null); // { amount, currency, credit, bonus_days, kind } from the server, or { error }
+  useEffect(() => { loadPricing().then(setPricing); }, []);
+  useEffect(() => { if (ask?.plan) { setPick(ask.plan); if (ask.cycle) setCycle(ask.cycle); } }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const trial = plan.status === "trialing";
   const canTrial = plan.plan === "free" && !plan.trial_used;
   const mine = trial ? 0 : rank(plan.plan); // during a trial you're really on Free
-  const subscribed = !!(studio.lemon_subscription_id && studio.plan_autorenew && plan.plan !== "free");
+  const subscribed = studio.billing_provider === "bachs" && plan.plan !== "free" && !trial;
   const next = subscribed && studio.plan_next && studio.plan_next !== plan.plan ? studio.plan_next : null;
-  const renewDate = studio.plan_until ? longDate(new Date(new Date(studio.plan_until).getTime() - 3 * 864e5).toISOString()) : "";
+  const renewDate = plan.until ? longDate(plan.until) : "";
+  const show = pricing && (cur === "NGN" || Number(pricing.rates?.[cur]) > 0) ? cur : "NGN"; // no rate saved yet: naira
 
   const amount = (key, cyc = cycle) => {
-    const price = prices[key];
-    if (!price || !Number(price.monthly_amount)) return null;
-    const offer = prices.offers?.[key];
-    const m = offer ? offerPrice(price.monthly_amount, offer.percent_off) : Number(price.monthly_amount);
-    return { value: cyc === "year" ? yearlyPrice(m) : m, currency: price.currency, offer };
+    if (!pricing) return null;
+    const offer = (pricing.offers || []).find((o) => o.plan === key);
+    const v = priceIn(pricing, key, cyc, show, !!offer);
+    if (!v) return null;
+    return { value: v, currency: show, offer, full: priceIn(pricing, key, cyc, show, false) };
   };
+
+  // The server's price for this exact payment (credit for unused days included)
+  const pickIsPay = pick && pick !== "free" && !(subscribed && rank(pick) < mine);
+  useEffect(() => {
+    if (!pickIsPay) { setQuote(null); return; }
+    let live = true;
+    setQuote(null);
+    quotePlan(pick, cycle, pay, pay === "USD" && auto).then((q) => live && setQuote(q)).catch((e) => live && setQuote({ error: e.message }));
+    return () => { live = false; };
+  }, [pick, cycle, pay, auto, pickIsPay]);
 
   const tryFree = async () => {
     setBusy("trial");
@@ -67,20 +87,9 @@ export function PlanCards({ plan, onPlan, compact }) {
     const key = pick;
     setBusy(key);
     try {
-      if (subscribed) {
-        const r = await changePlan(key);
-        if (r.mode === "now") {
-          toast(tx("Upgrading you to {plan}…", { plan: tx(NAME[key]) }));
-          const p = await waitForPlan(key);
-          if (p) onPlan?.(p);
-          toast(p ? tx("You're on {plan} now. Enjoy!", { plan: tx(NAME[key]) }) : tx("Payment is going through. Refresh in a minute to see {plan}.", { plan: tx(NAME[key]) }), true);
-        } else {
-          toast(key === "free" ? tx("Done. You keep {plan} until {date}, and you won't be charged again.", { plan: tx(NAME[plan.plan]), date: longDate(r.at) })
-            : tx("Done. You keep {plan} until {date}, then move to {next}.", { plan: tx(NAME[plan.plan]), date: longDate(r.at), next: tx(NAME[key]) }), true);
-        }
-        await reload?.(); setPick(null); setBusy(""); return;
-      }
-      if (key !== "free") { await startCheckout(key, cycle); return; } // off to the payment page
+      if (subscribed && key === "free") { const r = await cancelPlan(); toast(tx("Done. You keep {plan} until {date}, and you won't be charged again.", { plan: tx(NAME[plan.plan]), date: longDate(r.at || plan.until) }), true); await reload?.(); setPick(null); setBusy(""); return; }
+      if (subscribed && rank(key) < mine) { const r = await switchPlan(key); toast(tx("Done. You keep {plan} until {date}, then move to {next}.", { plan: tx(NAME[plan.plan]), date: longDate(r.at || plan.until), next: tx(NAME[key]) }), true); await reload?.(); setPick(null); setBusy(""); return; }
+      if (key !== "free") { await payForPlan(key, cycle, pay, pay === "USD" && auto); return; } // off to Bachs' payment page
       await requestUpgrade(key, cycle); // gifted or manually paid plans: we switch them by hand
       setAsked(key); setPick(null);
     } catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); }
@@ -93,28 +102,45 @@ export function PlanCards({ plan, onPlan, compact }) {
       <button type="button" aria-pressed={cycle === "year"} onClick={() => setCycle("year")}>{tx("Yearly")} <span className="save">{tx("Save {n}%", { n: YEARLY_OFF })}</span></button>
     </div>
   );
+  const curSwitch = (
+    <div className="cur-switch" role="group" aria-label={tx("Show prices in")}>
+      {DISPLAY_CURRENCIES.map((c) => <button key={c} type="button" aria-pressed={show === c} disabled={c !== "NGN" && !(Number(pricing?.rates?.[c]) > 0)} onClick={() => setCur(c)}>{CURRENCY_LABEL[c]}</button>)}
+    </div>
+  );
 
   // Step 2: what you're about to pay for
   if (pick) {
     const P = PLANS.find((x) => x.key === pick);
-    const a = amount(pick);
-    const down = !trial && rank(pick) < mine;
+    const down = subscribed && rank(pick) < mine;
+    const renewing = subscribed && pick === plan.plan;
+    const q = quote && !quote.error ? quote : null;
+    const approx = q && show !== q.currency && pricing ? convert(q.currency === "NGN" ? q.amount : q.amount * Number(pricing.rates?.USD || 0), show, pricing.rates, 0) : null;
     return (
       <div className="plan-confirm">
         <button type="button" className="btn btn-ghost btn-sm pcf-back" onClick={() => setPick(null)}><Icon name="arrow" />{tx("All plans")}</button>
         <div className="pcf-head">
-          <p className="eyebrow">{down ? tx("Switch plan") : tx("Upgrade")}</p>
+          <p className="eyebrow">{renewing ? tx("Renew") : down ? tx("Switch plan") : tx("Upgrade")}</p>
           <h3 className="h-l">{pick === "free" ? tx("Move to Free") : tx("Jovita {plan}", { plan: tx(P.name) })}</h3>
           <p className="sub">{tx(P.line)}</p>
         </div>
-        {pick !== "free" && !subscribed && cycleSwitch}
-        {subscribed && down && <p className="pcf-note"><Icon name="clock" />{tx("Changes to a smaller plan start at your next payment, on {date}.", { date: renewDate })}</p>}
-        {pick !== "free" && a && (
+        {pickIsPay && cycleSwitch}
+        {pickIsPay && (pricing?.usd_enabled || quote?.usd_enabled) && (
+          <div className="pcf-pay" role="radiogroup" aria-label={tx("Pay in")}>
+            <label className="check"><input type="radio" name="pcf-pay" checked={pay === "NGN"} onChange={() => setPay("NGN")} />{tx("Pay in naira (₦)")}</label>
+            <label className="check"><input type="radio" name="pcf-pay" checked={pay === "USD"} onChange={() => setPay("USD")} />{tx("Pay in US dollars ($)")}</label>
+            {pay === "USD" && <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />{tx("Renew automatically with my card")}</label>}
+          </div>
+        )}
+        {down && <p className="pcf-note"><Icon name="clock" />{tx("Changes to a smaller plan start at your next payment, on {date}.", { date: renewDate })}</p>}
+        {pickIsPay && (
           <div className="pcf-total">
-            <span>{subscribed ? (cycle === "year" ? tx("New price, every year") : tx("New price, every month")) : cycle === "year" ? tx("You pay today, then every year") : tx("You pay today, then every month")}</span>
-            <b>{money(a.value, a.currency)}</b>
-            {cycle === "year" && <small className="sub">{tx("Like paying {m} a month.", { m: money(Math.round(a.value / 12), a.currency) })}</small>}
-            {a.offer && <small className="sub">{tx("Includes your {n}% offer.", { n: a.offer.percent_off })}</small>}
+            <span>{tx("You pay today")}</span>
+            <b>{q ? fmtPrice(q.amount, q.currency) : quote?.error ? "—" : tx("Working it out…")}</b>
+            {approx ? <small className="sub">{tx("About {p}", { p: fmtPrice(approx, show) })}</small> : null}
+            {q && Number(q.credit) > 0 && (q.bonus_days
+              ? <small className="sub">{txn(q.bonus_days, "Your unused {old} days are added on: {n} extra day.", "Your unused {old} days are added on: {n} extra days.", { old: tx(NAME[plan.plan]) })}</small>
+              : <small className="sub">{tx("Includes {c} off for your unused {old} days.", { c: fmtPrice(q.currency === "NGN" ? q.credit : Math.floor(q.credit / Number(pricing?.rates?.USD || 1)), q.currency), old: tx(NAME[plan.plan]) })}</small>)}
+            {quote?.error && <small className="err">{quote.error}</small>}
           </div>
         )}
         <ul className="pcf-points">
@@ -122,34 +148,29 @@ export function PlanCards({ plan, onPlan, compact }) {
             {subscribed && <li><Icon name="check" />{tx("You keep {plan} until {date}. After that, you won't be charged again.", { plan: tx(NAME[plan.plan]), date: renewDate })}</li>}
             <li><Icon name="check" />{tx("You keep everything you've made.")}</li>
             <li><Icon name="check" />{tx("Your logo comes off client pages and Ask Jovita goes back to 10 questions.")}</li>
-          </> : subscribed && !down ? <>
-            <li><Icon name="check" />{tx("{plan} starts right away.", { plan: tx(P.name) })}</li>
-            <li><Icon name="wallet" />{tx("Today you only pay the difference for the rest of this billing period.")}</li>
-            <li><Icon name="check" />{tx("From your next renewal, you pay the {plan} price.", { plan: tx(P.name) })}</li>
-          </> : subscribed ? <>
+          </> : down ? <>
             <li><Icon name="check" />{tx("You keep {plan} until {date}. Nothing changes before then.", { plan: tx(NAME[plan.plan]), date: renewDate })}</li>
             <li><Icon name="check" />{tx("From {date}, you pay the {plan} price instead.", { date: renewDate, plan: tx(P.name) })}</li>
           </> : <>
-            <li><Icon name="lock" />{tx("Pay securely by card, Apple Pay or PayPal.")}</li>
-            <li><Icon name="check" />{tx("{plan} switches on the moment your payment goes through.", { plan: tx(P.name) })}</li>
-            <li><Icon name="check" />{tx("Renews automatically. Cancel any time from Settings.")}</li>
+            <li><Icon name="lock" />{pay === "USD" ? tx("Pay securely by card.") : tx("Pay securely by card, bank transfer or OPay.")}</li>
+            <li><Icon name="check" />{renewing ? tx("Your new period starts when the current one ends, so nothing is lost by paying early.") : tx("{plan} switches on the moment your payment is confirmed.", { plan: tx(P.name) })}</li>
+            <li><Icon name="clock" />{pay === "USD" && auto ? tx("Renews automatically. Cancel any time from Settings.") : tx("Nothing is charged automatically. We email you a pay link a week before it ends.")}</li>
           </>}
         </ul>
-        <button type="button" className={`btn ${pick === "free" ? "btn-secondary" : "btn-primary"} pcf-go`} disabled={!!busy} onClick={go}>
-          {busy ? tx("One moment…") : pick === "free" ? (subscribed ? tx("Move to Free on {date}", { date: renewDate }) : tx("Move to Free")) : subscribed && down ? tx("Switch to {plan} on {date}", { plan: tx(P.name), date: renewDate }) : subscribed ? tx("Upgrade now") : tx("Continue to payment")}
+        <button type="button" className={`btn ${pick === "free" ? "btn-secondary" : "btn-primary"} pcf-go`} disabled={!!busy || (pickIsPay && !q)} onClick={go}>
+          {busy ? tx("One moment…") : pick === "free" ? (subscribed ? tx("Move to Free on {date}", { date: renewDate }) : tx("Move to Free")) : down ? tx("Switch to {plan} on {date}", { plan: tx(P.name), date: renewDate }) : tx("Continue to payment")}
         </button>
-        {pick !== "free" && (!subscribed || !down) && <small className="sub pcf-fine">{tx("Payments are handled by Lemon Squeezy. Jovita never sees your card.")}</small>}
+        {pickIsPay && <small className="sub pcf-fine">{tx("Payments are handled by Bachs. Jovita never sees your card.")}</small>}
       </div>
     );
   }
 
   return (
     <>
-    {cycleSwitch}
+    <div className="plan-switches">{cycleSwitch}{curSwitch}</div>
     <div className={`plans ${compact ? "compact" : ""}`}>
       {PLANS.map((p) => {
         const a = amount(p.key);
-        const price = prices[p.key];
         const current = trial ? false : plan.plan === p.key;
         const onTrial = trial && p.key === "pro";
         const down = !trial && rank(p.key) < mine;
@@ -161,15 +182,17 @@ export function PlanCards({ plan, onPlan, compact }) {
           : <button type="button" className={`btn ${down ? "btn-secondary" : p.key === "pro" ? "btn-joy" : "btn-primary"}`} disabled={!!busy} onClick={() => setPick(p.key)}>
               {onTrial ? tx("Pay for Pro now") : down ? tx("Switch to {plan}", { plan: tx(p.name) }) : tx("Upgrade to {plan}", { plan: tx(p.name) })}
             </button>;
+        const monthlyOfYear = cycle === "year" && a ? roundUp(show, a.value / 12) : 0;
+        const fullYear = cycle === "year" && pricing ? priceIn(pricing, p.key, "month", show, false) : 0;
         return (
           <article key={p.key} className={`plan-card ${p.key === "pro" ? "featured" : ""} ${current || onTrial ? "is-current" : ""}`}>
             <div className="pc-top">
               <h3>{tx(p.name)}</h3>
               {current ? <span className="pill p-neutral">{tx("Your plan")}</span> : onTrial ? <span className="pill p-joy">{txn(daysLeft(plan.trial_ends_at), "Trial · {n} day left", "Trial · {n} days left")}</span> : p.badge && !down ? <span className="pill p-joy">{tx(p.badge)}</span> : null}
             </div>
-            <p className="pc-price">{!price ? <b>&nbsp;</b> : !a ? <><b>{money(0, price.currency)}</b><span>{tx("/ month")}</span></> : <><b>{money(a.value, a.currency)}</b><span>{cycle === "year" ? tx("/ year") : tx("/ month")}</span></>}</p>
-            {cycle === "year" && a && <p className="pc-year sub">{tx("Like paying {m} a month. You save {s}.", { m: money(Math.round(yearlyPrice(price.monthly_amount) / 12), price.currency), s: money(Number(price.monthly_amount) * 12 - yearlyPrice(price.monthly_amount), price.currency) })}</p>}
-            {a?.offer && cycle === "month" && !current && !down && <OfferNote offer={a.offer} full={money(price.monthly_amount, price.currency)} />}
+            <p className="pc-price">{!pricing ? <b>&nbsp;</b> : !a ? <><b>{fmtPrice(0, show)}</b><span>{tx("/ month")}</span></> : <><b>{fmtPrice(a.value, a.currency)}</b><span>{cycle === "year" ? tx("/ year") : tx("/ month")}</span></>}</p>
+            {cycle === "year" && a && fullYear > 0 && <p className="pc-year sub">{tx("Like paying {m} a month. You save {s}.", { m: fmtPrice(monthlyOfYear, show), s: fmtPrice(Math.max(0, fullYear * 12 - a.value), show) })}</p>}
+            {a?.offer && cycle === "month" && !current && !down && <OfferNote offer={a.offer} full={fmtPrice(a.full, show)} />}
             <p className="sub">{tx(p.line)}</p>
             <ul>{p.features.map((f) => <li key={f}><Icon name="check" />{tx(f)}</li>)}</ul>
             <div className="pc-foot">
@@ -182,6 +205,7 @@ export function PlanCards({ plan, onPlan, compact }) {
         );
       })}
     </div>
+    {show !== "NGN" && <p className="sub plan-cur-note">{tx("Prices in {c} use today's exchange rate. You pay in naira, or US dollars where offered.", { c: CURRENCY_LABEL[show] })}</p>}
     </>
   );
 }
@@ -199,16 +223,19 @@ function OfferNote({ offer, full }) {
 function sheetText(plan, auto) {
   if (plan.status === "gift") return [tx("You have {plan} free", { plan: plan.plan === "studio" ? "Studio" : "Pro" }), plan.until ? tx("A gift from the Jovita team, until {date}. Enjoy!", { date: longDate(new Date(new Date(plan.until).getTime() - 864e5).toISOString()) }) : tx("A gift from the Jovita team. Enjoy!")];
   if (plan.status === "trialing") return [tx("You're trying Pro"), tx("Your trial ends on {date}. Upgrade any time to keep Pro.", { date: longDate(plan.trial_ends_at) })];
-  if (auto && plan.until && plan.plan !== "free" && plan.status !== "trialing") return [plan.plan === "studio" ? tx("You're on Studio, our top plan") : tx("You're on Pro"), plan.status === "past_due" ? tx("Your last payment didn't go through. Update your card in billing to keep your plan.") : tx("Renews automatically on {date}. Change or cancel any time in billing.", { date: longDate(new Date(new Date(plan.until).getTime() - 3 * 864e5).toISOString()) })];
-  if (plan.until && plan.plan !== "free") { const d = longDate(plan.until); const left = Math.ceil((new Date(plan.until) - Date.now()) / 864e5); return [plan.plan === "studio" ? tx("You're on Studio, our top plan") : tx("You're on Pro"), left <= 7 ? tx("Your plan ends on {date}, in {n} days. Renew to keep everything.", { date: d, n: Math.max(0, left) }) : tx("Paid until {date}. We'll remind you by email a week before.", { date: d })]; }
-  if (plan.plan === "studio") return [tx("You're on Studio, our top plan"), tx("You have everything Jovita offers. Need less? You can downgrade to Pro or Free any time.")];
-  if (plan.plan === "pro") return [tx("You're on Pro"), tx("Want unlimited Jovita and priority help? Studio has it. Need less? You can downgrade any time.")];
+  const top = plan.plan === "studio" ? tx("You're on Studio, our top plan") : tx("You're on Pro");
+  // Paid with Bachs: ended but still in the grace days
+  if (plan.plan !== "free" && plan.until && plan.grace_until && new Date(plan.until) < new Date()) return [top, tx("Your plan ended on {date}. Pay by {grace} to keep everything.", { date: longDate(plan.until), grace: longDate(plan.grace_until) })];
+  if (auto && plan.until && plan.plan !== "free") return [top, plan.status === "past_due" ? tx("Your last automatic payment didn't go through. Pay from Settings › Plan to keep your plan.") : tx("Renews automatically on {date}. Cancel any time in Settings › Plan.", { date: longDate(plan.until) })];
+  if (plan.until && plan.plan !== "free") { const d = longDate(plan.until); const left = Math.ceil((new Date(plan.until) - Date.now()) / 864e5); return [top, left <= 7 ? tx("Your plan ends on {date}, in {n} days. Renew to keep everything.", { date: d, n: Math.max(0, left) }) : tx("Paid until {date}. We'll email you a pay link a week before.", { date: d })]; }
+  if (plan.plan === "studio") return [top, tx("You have everything Jovita offers. Need less? You can downgrade to Pro or Free any time.")];
+  if (plan.plan === "pro") return [top, tx("Want unlimited Jovita and priority help? Studio has it. Need less? You can downgrade any time.")];
   return [tx("Do more with Pro"), tx("Your brand on every client page, and Jovita doing more of the work.")];
 }
 
 export function UpgradeSheet({ plan, onPlan, onClose }) {
   const { studio } = useData();
-  const [title, sub] = sheetText(plan, !!studio.plan_autorenew);
+  const [title, sub] = sheetText(plan, !!(studio.plan_autorenew && studio.bachs_subscription_id));
   return (
     <Modal label={tx("Plans")} onClose={onClose} wide>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
@@ -235,33 +262,41 @@ export function QuotaMeter({ quota }) {
   );
 }
 
-// Settings › Plan
+// Settings › Plan: the plan, "Manage plan" (next payment, history, cancel at period end), and the plans to pick from
 export function PlanTab({ plan, onPlan }) {
   const { studio } = useData();
   const toast = useToast();
   const [quota, setQuota] = useState(null);
   const [waiting, setWaiting] = useState(() => new URLSearchParams(window.location.search).get("paid") === "1");
-  const [opening, setOpening] = useState(false);
+  // From the website ("Choose Studio"), a pay-link email (?renew=1) or "Pay now": open the payment step
+  const [ask, setAsk] = useState(() => {
+    const q = new URLSearchParams(window.location.search);
+    const buy = q.get("buy"), cyc = q.get("cycle");
+    const renewTo = studio.plan_next && studio.plan_next !== "free" ? studio.plan_next : plan.plan;
+    const p = ["pro", "studio"].includes(buy) ? buy : q.get("renew") === "1" && plan.plan !== "free" ? renewTo : null;
+    return p ? { plan: p, cycle: ["month", "year"].includes(cyc) ? cyc : null, n: 1 } : null;
+  });
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (["buy", "renew", "cycle"].some((k) => u.searchParams.has(k))) { ["buy", "renew", "cycle"].forEach((k) => u.searchParams.delete(k)); window.history.replaceState(null, "", u); }
+  }, []);
   useEffect(() => { supabase.rpc("jovita_quota").then(({ data }) => data && setQuota(data)).catch(() => {}); }, [plan.plan, plan.status]);
-  // Back from the checkout: wait for the payment to switch the plan on
+  // Back from Bachs: wait for the webhook to switch the plan on (the browser's word alone never does)
   useEffect(() => {
     if (!waiting) return;
     let gone = false;
     waitForPaidPlan().then((p) => {
       if (gone) return;
       setWaiting(false);
-      const u = new URL(window.location.href); u.searchParams.delete("paid"); window.history.replaceState(null, "", u);
+      const u = new URL(window.location.href); u.searchParams.delete("paid"); u.searchParams.delete("checkout_id"); window.history.replaceState(null, "", u);
       if (p) { onPlan?.(p); toast(tx("Payment received. Welcome to {plan}!", { plan: tx(NAME[p.plan]) }), true); }
       else toast(tx("We're still confirming your payment. It can take a minute, so refresh shortly."));
     });
     return () => { gone = true; };
   }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
-  const subscribed = !!(studio.lemon_subscription_id && studio.plan_autorenew && plan.plan !== "free");
-  const { reload } = useData();
-  const keep = async () => { setOpening(true); try { await undoChange(); await reload?.(); toast(tx("Done. You're staying on {plan}.", { plan: tx(NAME[plan.plan]) }), true); } catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); } setOpening(false); };
-  const billing = async () => { setOpening(true); try { await openBilling(); } catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); setOpening(false); } };
   const trial = plan.status === "trialing";
-  const [, sub] = sheetText(plan, !!studio.plan_autorenew);
+  const [, sub] = sheetText(plan, !!(studio.plan_autorenew && studio.bachs_subscription_id));
+  const renewTo = studio.plan_next && studio.plan_next !== "free" ? studio.plan_next : plan.plan;
   return (
     <>
     <section className="card set-card">
@@ -273,21 +308,78 @@ export function PlanTab({ plan, onPlan }) {
         </div>
         <QuotaMeter quota={quota} />
       </div>
-      {waiting && <p className="pc-asked"><Icon name="check" />{tx("Thanks! Confirming your payment…")}</p>}
-      {studio.lemon_subscription_id && studio.plan_next && studio.plan_next !== plan.plan && plan.plan !== "free" && (
-        <div className="plan-next">
-          <Icon name="clock" />
-          <span>{studio.plan_next === "free"
-            ? tx("Your {plan} ends on {date}. You won't be charged again.", { plan: tx(NAME[plan.plan]), date: longDate(studio.plan_next_at || plan.until) })
-            : tx("You move to {next} on {date}. Until then you keep {plan}.", { next: tx(NAME[studio.plan_next]), plan: tx(NAME[plan.plan]), date: longDate(studio.plan_next_at || plan.until) })}</span>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={opening} onClick={keep}>{opening ? tx("One moment…") : tx("Keep {plan}", { plan: tx(NAME[plan.plan]) })}</button>
-        </div>
-      )}
-      {studio.lemon_subscription_id && <p><button type="button" className="btn btn-secondary" disabled={opening} onClick={billing}>{opening ? tx("One moment…") : tx("Card and receipts")}</button></p>}
-      <PlanCards plan={plan} onPlan={onPlan} />
+      {waiting && <p className="pc-asked"><Icon name="check" />{tx("Thanks! Confirming your payment with Bachs…")}</p>}
+      <ManagePlan plan={plan} onPay={() => setAsk((a) => ({ plan: renewTo, cycle: studio.plan_cycle || "month", n: (a?.n || 0) + 1 }))} />
+      <PlanCards plan={plan} onPlan={onPlan} ask={ask} />
     </section>
     <StorageCard plan={plan} />
     </>
+  );
+}
+
+// Manage plan: what you're on, when the next payment is, every payment so far, and cancel at the end of the period
+function ManagePlan({ plan, onPay }) {
+  const { studio, reload } = useData();
+  const toast = useToast();
+  const [pays, setPays] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [sure, setSure] = useState(false);
+  useEffect(() => { loadPayments().then(setPays).catch(() => setPays([])); }, [plan.plan, plan.until, studio.plan_next]);
+  const bachs = studio.billing_provider === "bachs" && plan.plan !== "free" && plan.status !== "trialing";
+  if (!bachs && !(pays || []).length) return null;
+  const auto = !!(studio.plan_autorenew && studio.bachs_subscription_id);
+  const cancelling = studio.plan_next === "free";
+  const ended = plan.until && new Date(plan.until) < new Date();
+  const nextLine = !bachs ? null
+    : cancelling ? tx("Ends on {date}. You won't be charged again.", { date: longDate(plan.until) })
+    : studio.plan_next ? tx("Moves to {next} on {date}.", { next: tx(NAME[studio.plan_next]), date: longDate(plan.until) })
+    : auto ? tx("Renews automatically on {date}.", { date: longDate(plan.until) })
+    : ended ? tx("Ended on {date}. Pay by {grace} to keep it.", { date: longDate(plan.until), grace: longDate(plan.grace_until || plan.until) })
+    : tx("Next payment due {date}. We'll email you a pay link a week before.", { date: longDate(plan.until) });
+  const doCancel = async () => {
+    setBusy("cancel");
+    try { await cancelPlan(); await reload?.(); toast(tx("Done. You keep {plan} until {date}, and you won't be charged again.", { plan: tx(NAME[plan.plan]), date: longDate(plan.until) }), true); setSure(false); }
+    catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); }
+    setBusy("");
+  };
+  const doKeep = async () => {
+    setBusy("keep");
+    try { await resumePlan(); await reload?.(); toast(tx("Done. You're staying on {plan}.", { plan: tx(NAME[plan.plan]) }), true); }
+    catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); }
+    setBusy("");
+  };
+  const KIND = { new: "New plan", renewal: "Renewal", upgrade: "Upgrade" };
+  return (
+    <div className="manage-plan">
+      <h3 className="h-m" style={{ fontSize: 18 }}>{tx("Manage plan")}</h3>
+      {bachs && (
+        <div className="mp-row">
+          <div><b>{tx("{plan}, {cycle}", { plan: tx(NAME[plan.plan]), cycle: studio.plan_cycle === "year" ? tx("yearly") : tx("monthly") })}</b><span className="sub">{nextLine}</span></div>
+          <div className="mp-act">
+            {!auto && !cancelling && <button type="button" className="btn btn-primary btn-sm" onClick={onPay}>{ended ? tx("Pay now to keep it") : tx("Pay now")}</button>}
+            {cancelling && !studio.bachs_subscription_id && <button type="button" className="btn btn-secondary btn-sm" disabled={!!busy} onClick={doKeep}>{busy === "keep" ? tx("One moment…") : tx("Keep {plan}", { plan: tx(NAME[plan.plan]) })}</button>}
+            {!cancelling && (sure
+              ? <span className="mp-sure"><span>{tx("Cancel at the end of the period?")}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setSure(false)}>{tx("No")}</button><button type="button" className="btn btn-sm btn-danger" disabled={!!busy} onClick={doCancel}>{busy === "cancel" ? tx("One moment…") : tx("Yes, cancel")}</button></span>
+              : <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSure(true)}>{tx("Cancel plan")}</button>)}
+          </div>
+        </div>
+      )}
+      {pays?.length > 0 && (
+        <div className="mp-history">
+          <table>
+            <thead><tr><th>{tx("Date")}</th><th>{tx("What")}</th><th>{tx("Amount")}</th><th>{tx("Status")}</th><th>{tx("Reference")}</th></tr></thead>
+            <tbody>{pays.map((x) => (
+              <tr key={x.id}>
+                <td>{longDate(x.paid_at)}</td>
+                <td>{tx(NAME[x.plan] || x.plan)}{x.cycle ? ` · ${x.cycle === "year" ? tx("yearly") : tx("monthly")}` : ""}{x.kind ? ` · ${tx(KIND[x.kind] || x.kind)}` : ""}</td>
+                <td className="num">{fmtPrice(x.amount, x.currency)}</td>
+                <td><span className={`pill ${x.status === "paid" ? "p-success" : x.status === "failed" ? "p-danger" : "p-neutral"}`} title={x.failure_reason || ""}>{x.status === "paid" ? tx("Paid") : x.status === "failed" ? tx("Failed") : tx(x.status)}</span></td>
+                <td className="mp-ref">{x.reference}</td>
+              </tr>))}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

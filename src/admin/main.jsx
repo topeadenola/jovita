@@ -6,12 +6,13 @@ import Icon from "./Icon";
 import Celebrate, { SmileMark } from "./Celebrate";
 import Overview from "./Overview";
 import Spotlight from "./Spotlight";
+import Payments from "./Payments";
 import { Activity, Announcements, Gifts, Milestones, Revenue, Settings, Studios } from "./pages";
 import { ago } from "./util";
 import "./admin.css";
 import Turnstile, { TURNSTILE_SITE_KEY } from "../components/Turnstile";
 
-const NAV = [["overview", "Overview", "home"], ["studios", "Studios", "users"], ["revenue", "Revenue", "wallet"], ["gifts", "Gift access", "gift"], ["activity", "Activity", "pulse"], ["announcements", "Announcements", "mega"], ["spotlight", "Spotlight", "image"], ["milestones", "Milestones", "trophy"], ["settings", "Settings", "settings"]];
+const NAV = [["overview", "Overview", "home"], ["studios", "Studios", "users"], ["revenue", "Revenue", "wallet"], ["payments", "Payments", "wallet"], ["gifts", "Gift access", "gift"], ["activity", "Activity", "pulse"], ["announcements", "Announcements", "mega"], ["spotlight", "Spotlight", "image"], ["milestones", "Milestones", "trophy"], ["settings", "Settings", "settings"]];
 const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
 const NOTE_ICON = { trial: "trophy", upgrade_request: "up", downgrade_request: "down", signup: "users", upgrade: "up", downgrade: "down", cancel: "down", payment_failed: "alert", milestone: "trophy" };
 
@@ -161,6 +162,7 @@ function HQ({ session }) {
           {page === "overview" && <Overview ctx={ctx} />}
           {page === "studios" && <Studios ctx={ctx} />}
           {page === "revenue" && <Revenue ctx={ctx} />}
+          {page === "payments" && <Payments ctx={ctx} />}
           {page === "gifts" && <Gifts ctx={ctx} />}
           {page === "activity" && <Activity ctx={ctx} />}
           {page === "announcements" && <Announcements ctx={ctx} />}
