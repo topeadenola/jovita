@@ -1729,3 +1729,7 @@ body{transition:background-color .2s}
 .mp-history th{text-align:left;font-size:12px;font-weight:700;color:var(--muted);padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
 .mp-history td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertical-align:middle}
 .mp-ref{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+/* Sign-up: the "Check your email" screen after creating a studio */
+.auth-sent{align-items:flex-start}
+.auth-sent p{margin:0;font-size:16px;line-height:1.55}
+.auth-sent b{overflow-wrap:anywhere}

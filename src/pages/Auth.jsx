@@ -5,6 +5,7 @@ import Icon, { Mark } from "../components/Icon";
 import { tx } from "../lib/i18n";
 import { LangSwitch } from "../components/Lang";
 import Turnstile, { TURNSTILE_SITE_KEY } from "../components/Turnstile";
+import Jo from "../components/Jo";
 
 // After 5 wrong passwords, this browser waits 15 minutes before trying again (Supabase also limits attempts per network)
 const LOCK_KEY = "jv-signin-fails";
@@ -25,10 +26,24 @@ export default function Auth({ initial = "signup" }) {
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [sent, setSent] = useState(""); // the email a confirmation link just went to: shows the "Check your email" screen
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const [captcha, setCaptcha] = useState("");
   const human = useRef(null);
   const needCaptcha = !!TURNSTILE_SITE_KEY && !captcha;
+
+  // "Send the link again" on the Check your email screen (needs a fresh human check, like every sign-up step)
+  async function resend() {
+    if (needCaptcha) { setMsg({ ok: false, text: tx("Please complete the quick check first.") }); return; }
+    setBusy(true); setMsg(null);
+    try {
+      const { error } = await supabase.auth.resend({ type: "signup", email: sent, options: { emailRedirectTo: window.location.origin, captchaToken: captcha || undefined } });
+      if (error) throw error;
+      setMsg({ ok: true, text: tx("Sent again. It can take a minute to arrive.") });
+    } catch (err) { setMsg({ ok: false, text: err.message }); }
+    finally { setBusy(false); human.current?.reset(); }
+  }
+  const back = (to) => { setSent(""); setMsg(null); setMode(to); };
 
   async function submit(e) {
     e.preventDefault();
@@ -52,11 +67,8 @@ export default function Auth({ initial = "signup" }) {
           setMsg({ ok: false, text: tx("This email already has a Jovita account. Sign in with your password, or tap Forgot password.") });
           return;
         }
-        if (!data.session) {
-          // Testing mode confirms accounts instantly, so sign straight in
-          const { error: e2 } = await supabase.auth.signInWithPassword({ email: f.email, password: f.password });
-          if (e2) setMsg({ ok: true, text: tx("Check your email to confirm your account, then sign in.") });
-        }
+        // No session yet: Supabase has emailed a link to activate the account
+        if (!data.session) { setSent(email); setMsg(null); }
       } else if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email: f.email, password: f.password, options: { captchaToken } });
         if (error) {
@@ -94,6 +106,21 @@ export default function Auth({ initial = "signup" }) {
         <p style={{ fontSize: 13 }}>{tx("Naira, pounds and dollars. Paystack, Stripe and bank transfer.")}</p>
       </section>
       <main className="auth-main">
+        {sent ? (
+          <div className="auth-card auth-sent" role="status">
+            <Jo mood="hello" size={96} />
+            <h2 className="h-l">{tx("Check your email")}</h2>
+            <p>{tx("We've sent a link to")} <b>{sent}</b>. {tx("Open it to activate your studio, and you'll come straight back to Jovita.")}</p>
+            <p className="sub">{tx("Can't see it? Look in Spam or Promotions. It can take a minute to arrive.")}</p>
+            <Turnstile ref={human} onToken={setCaptcha} />
+            {msg && <p className={msg.ok ? "sub" : "err"} role="status">{msg.text}</p>}
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={resend}>{busy ? tx("One moment…") : tx("Send the link again")}</button>
+            <p className="sub" style={{ fontSize: 14 }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => back("signin")}>{tx("I've activated it: sign in")}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => back("signup")}>{tx("Use a different email")}</button>
+            </p>
+          </div>
+        ) : (
         <form className="auth-card" onSubmit={submit}>
           <h2 className="h-l">{mode === "signup" ? tx("Create your studio") : mode === "signin" ? tx("Welcome back") : tx("Reset your password")}</h2>
           {mode === "signup" && (
@@ -117,6 +144,7 @@ export default function Auth({ initial = "signup" }) {
             {mode === "signin" && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode("reset")}>{tx("Forgot password?")}</button>}
           </p>
         </form>
+        )}
       </main>
     </div>
   );
