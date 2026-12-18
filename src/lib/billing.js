@@ -33,11 +33,49 @@ async function call(body) {
 }
 // What they'd pay now: { amount, currency, credit, bonus_days, kind, usd_enabled }
 export const quotePlan = (plan, cycle, currency = "NGN", autoRenew = false) => call({ action: "quote", plan, cycle, currency, auto_renew: autoRenew });
-// Off to Bachs' secure payment page. The plan switches on only when Bachs confirms the payment to Jovita's server.
-export async function payForPlan(plan, cycle, currency = "NGN", autoRenew = false) {
+// Bachs' overlay: their secure checkout in a pop-up over Jovita (https://docs.bachs.io/guides/checkout/overlay-checkout).
+// No key in the browser: the checkout_url from the server says which account and environment it's for.
+let bachsScript = null;
+function loadBachs() {
+  if (window.Bachs?.Checkout) return Promise.resolve(window.Bachs);
+  if (!bachsScript) bachsScript = new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://checkout.bachs.io/bachs.js";
+    s.async = true;
+    s.onload = () => (window.Bachs?.Checkout ? res(window.Bachs) : rej(new Error("no Bachs")));
+    s.onerror = () => { bachsScript = null; rej(new Error("no Bachs")); };
+    document.head.appendChild(s);
+    setTimeout(() => rej(new Error("slow")), 10000);
+  });
+  return bachsScript;
+}
+
+// Pay for a plan in Bachs' pop-up. on.completed: Bachs says it's paid (the plan still only switches on when Bachs
+// confirms it to Jovita's server). on.closed: they closed it without paying. If the pop-up can't load, the full Bachs
+// page opens instead, as before.
+// The plan switches on only when Bachs confirms the payment to Jovita's server (bachs-webhook), never from this page.
+export async function payForPlan(plan, cycle, currency = "NGN", autoRenew = false, on = {}) {
   const r = await call({ action: "checkout", plan, cycle, currency, auto_renew: autoRenew });
   if (!r?.url) throw new Error("Couldn't open the payment page");
-  window.location.assign(r.url);
+  let Bachs;
+  try { Bachs = await loadBachs(); } catch { window.location.assign(r.url); return "page"; }
+  let done = false;
+  try {
+    Bachs.Initialize({ onEvent: () => {} });
+    const opened = Bachs.Checkout.open({
+      checkoutUrl: r.url,
+      options: { showCloseButton: true, autoCloseOnComplete: true },
+      onEvent: (e) => {
+        const t = e?.type || "";
+        if (t === "checkout.completed" && !done) { done = true; on.completed?.(); }
+        else if ((t === "checkout.closed" || t === "checkout.expired") && !done) { done = true; on.closed?.(t); }
+        else if (t === "checkout.error" && !done) { done = true; try { Bachs.Checkout.close(); } catch { /* already shut */ } window.location.assign(r.url); }
+      },
+    });
+    // open() rejects if the pop-up can't start (e.g. a payment address it doesn't accept): use the full page then
+    opened?.catch?.(() => { if (!done) { done = true; window.location.assign(r.url); } });
+  } catch { window.location.assign(r.url); return "page"; }
+  return "popup";
 }
 export const cancelPlan = () => call({ action: "cancel" });
 export const resumePlan = () => call({ action: "resume" });

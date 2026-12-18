@@ -98,7 +98,21 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
     try {
       if (subscribed && key === "free") { const r = await cancelPlan(); toast(tx("Done. You keep {plan} until {date}, and you won't be charged again.", { plan: tx(NAME[plan.plan]), date: longDate(r.at || plan.until) }), true); await reload?.(); setPick(null); setBusy(""); return; }
       if (subscribed && rank(key) < mine) { const r = await switchPlan(key); toast(tx("Done. You keep {plan} until {date}, then move to {next}.", { plan: tx(NAME[plan.plan]), date: longDate(r.at || plan.until), next: tx(NAME[key]) }), true); await reload?.(); setPick(null); setBusy(""); return; }
-      if (key !== "free") { await payForPlan(key, cycle, pay, pay === "USD" && auto); return; } // off to Bachs' payment page
+      if (key !== "free") {
+        // Bachs' pop-up over Jovita. When it says paid, wait for Bachs to confirm it to Jovita's server, then switch the plan on here.
+        const how = await payForPlan(key, cycle, pay, pay === "USD" && auto, {
+          completed: async () => {
+            setBusy("confirming");
+            const p = await waitForPaidPlan(12);
+            if (p) { onPlan?.(p); await reload?.(); setPick(null); toast(tx("Payment received. Welcome to {plan}!", { plan: tx(NAME[p.plan]) }), true); }
+            else toast(tx("We're still confirming your payment. It can take a minute, so refresh shortly."));
+            setBusy("");
+          },
+          closed: () => setBusy(""),
+        });
+        if (how === "popup") setBusy("popup");
+        return; // the pop-up is open (busy until it closes), or the full Bachs page is loading
+      }
       await requestUpgrade(key, cycle); // gifted or manually paid plans: we switch them by hand
       setAsked(key); setPick(null);
     } catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); }
@@ -167,7 +181,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
           </>}
         </ul>
         <button type="button" className={`btn ${pick === "free" ? "btn-secondary" : "btn-primary"} pcf-go`} disabled={!!busy || (pickIsPay && !q)} onClick={go}>
-          {busy ? (pickIsPay ? tx("Opening the secure payment page…") : tx("One moment…")) : pick === "free" ? (subscribed ? tx("Move to Free on {date}", { date: renewDate }) : tx("Move to Free")) : down ? tx("Switch to {plan} on {date}", { plan: tx(P.name), date: renewDate }) : tx("Continue to payment")}
+          {busy === "confirming" ? tx("Confirming your payment with Bachs…") : busy === "popup" ? tx("Finish paying in the Bachs window") : busy ? (pickIsPay ? tx("Opening the secure payment page…") : tx("One moment…")) : pick === "free" ? (subscribed ? tx("Move to Free on {date}", { date: renewDate }) : tx("Move to Free")) : down ? tx("Switch to {plan} on {date}", { plan: tx(P.name), date: renewDate }) : tx("Continue to payment")}
         </button>
         {pickIsPay && <small className="sub pcf-fine">{tx("Payments are handled by Bachs. Jovita never sees your card.")}</small>}
       </div>
