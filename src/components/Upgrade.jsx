@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useData } from "../lib/data";
 import { PLANS, TRIAL_DAYS, YEARLY_OFF, STORAGE_ADDON, buyStorage, daysLeft, rank, requestUpgrade, startTrial, stopStorage, waitForPaidPlan } from "../lib/plan";
-import { CURRENCY_LABEL, DISPLAY_CURRENCIES, cancelPlan, convert, fmtPrice, loadPayments, loadPricing, payForPlan, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
+import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, convert, fmtPrice, loadPayments, loadPricing, payForPlan, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
 import { money } from "../lib/format";
 import { locale, tx, txn } from "../lib/i18n";
 import { supabase } from "../supabase";
@@ -67,11 +67,20 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
   const pickIsPay = pick && pick !== "free" && !(subscribed && rank(pick) < mine);
   useEffect(() => {
     if (!pickIsPay) { setQuote(null); return; }
+    // Not on a paid plan yet: the price is just the plan's price (same maths as the server), so show it straight away.
+    // Only paid plans need the server, to work out the credit for unused days.
+    if (!subscribed && pricing) {
+      const ngn = baseNgn(pricing, pick, cycle, true);
+      const usd = pay === "USD" ? convert(ngn, "USD", pricing.rates, pricing.buffer_pct) : null;
+      setQuote(pay === "USD" && !usd ? { error: tx("Today's dollar rate isn't saved yet. Please pay in naira.") }
+        : { amount: pay === "USD" ? usd : ngn, currency: pay, credit: 0, bonus_days: 0, kind: "new", usd_enabled: !!pricing.usd_enabled });
+      return;
+    }
     let live = true;
     setQuote(null);
     quotePlan(pick, cycle, pay, pay === "USD" && auto).then((q) => live && setQuote(q)).catch((e) => live && setQuote({ error: e.message }));
     return () => { live = false; };
-  }, [pick, cycle, pay, auto, pickIsPay]);
+  }, [pick, cycle, pay, auto, pickIsPay, subscribed, pricing]);
 
   const tryFree = async () => {
     setBusy("trial");
@@ -158,7 +167,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
           </>}
         </ul>
         <button type="button" className={`btn ${pick === "free" ? "btn-secondary" : "btn-primary"} pcf-go`} disabled={!!busy || (pickIsPay && !q)} onClick={go}>
-          {busy ? tx("One moment…") : pick === "free" ? (subscribed ? tx("Move to Free on {date}", { date: renewDate }) : tx("Move to Free")) : down ? tx("Switch to {plan} on {date}", { plan: tx(P.name), date: renewDate }) : tx("Continue to payment")}
+          {busy ? (pickIsPay ? tx("Opening the secure payment page…") : tx("One moment…")) : pick === "free" ? (subscribed ? tx("Move to Free on {date}", { date: renewDate }) : tx("Move to Free")) : down ? tx("Switch to {plan} on {date}", { plan: tx(P.name), date: renewDate }) : tx("Continue to payment")}
         </button>
         {pickIsPay && <small className="sub pcf-fine">{tx("Payments are handled by Bachs. Jovita never sees your card.")}</small>}
       </div>

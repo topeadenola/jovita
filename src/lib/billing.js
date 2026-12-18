@@ -12,14 +12,23 @@ export async function loadPricing() {
   return null;
 }
 
+// Run the payment function in London, next to Jovita's database. Left to choose, it can start far away (Mumbai, the US)
+// and every database call then crosses the world: 8-15 seconds instead of under one. The region goes in the address
+// (?forceFunctionRegion=eu-west-2), not an x-region header, which the function's CORS rules don't allow.
 async function call(body) {
-  const { data, error } = await supabase.functions.invoke("bachs-checkout", { body });
-  if (error) {
-    let msg = error.message;
-    try { msg = (await error.context.json()).error || msg; } catch { /* keep message */ }
-    throw new Error(msg);
-  }
-  if (data?.error) throw new Error(data.error);
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Please sign in again.");
+  let r;
+  try {
+    r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/bachs-checkout?forceFunctionRegion=eu-west-2`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45000),
+    });
+  } catch { throw new Error("The payment service didn't answer. Check your connection and try again."); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data?.error) throw new Error(data?.error || `Payment service error ${r.status}`);
   return data;
 }
 // What they'd pay now: { amount, currency, credit, bonus_days, kind, usd_enabled }
