@@ -6,6 +6,8 @@ import { tx } from "./i18n";
 import { copyItems, counts, keepItem, kindLock } from "./items";
 import { totals } from "../components/InvoiceEditor";
 import { EXPENSE_CATEGORIES, nextRenewalAfter } from "./accounting";
+import { newRow, newSheet } from "./callSheet";
+import { addItem, fromTemplate, templateOf } from "./checklist";
 
 const has = (q, words) => words.some((w) => q.includes(w));
 const STOP = new Set(["a", "an", "the", "my", "me", "her", "him", "them", "new", "client", "customer", "she", "he", "they", "who", "is", "was", "for", "with", "of", "worth", "at", "and", "please", "pls", "invoice", "project", "gallery", "today", "tomorrow", "now", "it", "this", "that", "as", "to", "on", "in", "about", "amount", "called", "named", "shoot", "session", "wedding", "newborn", "portrait", "birthday", "maternity", "family", "event", "lead", "contact"]);
@@ -280,6 +282,55 @@ export function fromBrain(actions = [], ctx) {
       const opts = { label: a.label || a.title || "", items: a.items, currency: a.currency, type: a.type, session_date: a.session_date, amount: a.amount ? { value: Number(a.amount), currency: a.currency } : null };
       const L = { invoice: "Create the draft invoice", project: "Create the project", gallery: "Create the gallery" }[what];
       buttons.push({ label: c ? tx(L) : tx("Add {name} and continue", { name: first(name) }), primary: true, run: async () => create(what, c || null, name, opts, ctx) });
+    } else if (tool === "create_booking" && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.date || "") && /^\d{1,2}:\d{2}$/.test(a.time || "")) {
+      // A session on the calendar (pushed to Google Calendar too, when connected)
+      const c = who(a);
+      const name = c?.name || a.client_name;
+      if (!name) continue;
+      const { projects = [] } = ctx.data;
+      const p = projects.find((x) => x.id === a.project_id);
+      const start = new Date(`${a.date}T${a.time.padStart(5, "0")}:00`);
+      if (Number.isNaN(start.getTime())) continue;
+      const mins = Math.min(24 * 60, Math.max(15, Number(a.duration_minutes) || 60));
+      const end = new Date(start.getTime() + mins * 60000);
+      const when = `${fdate(a.date)}, ${start.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+      buttons.push({ label: tx("Book {title}, {when}", { title: a.title, when }), primary: true, run: async () => {
+        let cl = c;
+        if (!cl) cl = await ctx.ui.insert("clients", { name, email: "", phone: "", city: "", status: "client" });
+        await ctx.ui.insert("bookings", { client_id: cl.id, project_id: p?.id || null, title: String(a.title).slice(0, 120), starts_at: start.toISOString(), ends_at: end.toISOString(), location: a.location ? String(a.location).slice(0, 200) : null });
+        return { text: tx("Booked: {title} with {name}, {when}.", { title: a.title, name: first(cl.name), when }) + (ctx.data.calendar_connections?.length ? " " + tx("It's going to your Google Calendar too.") : ""), buttons: [{ label: tx("See bookings"), run: () => { ctx.ui.nav(PAGES.bookings); return null; } }] };
+      } });
+    } else if (tool === "create_call_sheet") {
+      // The call sheet for a project, filled from what Jovita knows plus what the person said
+      const { projects = [], bookings = [], studio } = ctx.data;
+      const p = projects.find((x) => x.id === a.project_id);
+      if (!p) continue;
+      if (p.call_sheet) { buttons.push({ label: tx("Open {title}'s call sheet", { title: p.title }), primary: true, run: () => { ctx.ui.openProject(p.id); return null; } }); continue; }
+      const c = clients.find((x) => x.id === p.client_id);
+      const b = bookings.filter((x) => x.project_id === p.id).sort((x, y) => (x.starts_at > y.starts_at ? 1 : -1))[0];
+      buttons.push({ label: tx("Make the call sheet for {title}", { title: p.title }), primary: true, run: async () => {
+        const sheet = newSheet({ studio, client: c, project: p, booking: b });
+        if (a.location) sheet.location = String(a.location).slice(0, 200);
+        if (/^\d{1,2}:\d{2}$/.test(a.call_time || "")) sheet.call_time = a.call_time.padStart(5, "0");
+        const crew = (a.crew || []).filter((r) => r?.role).slice(0, 20).map((r) => newRow({ role: String(r.role).slice(0, 60), name: String(r.name || "").slice(0, 80), phone: String(r.phone || "").slice(0, 40) }));
+        if (crew.length) sheet.crew = [...sheet.crew.filter((r) => r.locked), ...crew];
+        const sched = (a.schedule || []).filter((r) => r?.label).slice(0, 30).map((r) => newRow({ time: /^\d{1,2}:\d{2}$/.test(r.time || "") ? r.time.padStart(5, "0") : "", label: String(r.label).slice(0, 160) }));
+        if (sched.length) sheet.schedule = sched;
+        if (a.note) sheet.note = String(a.note).slice(0, 1000);
+        await ctx.ui.update("projects", p.id, { call_sheet: sheet });
+        return { text: tx("Done. {title} has a call sheet. Open the project to check it, download the PDF or share it with the crew.", { title: p.title }), buttons: [{ label: tx("Open the project"), run: () => { ctx.ui.openProject(p.id); return null; } }] };
+      } });
+    } else if (tool === "create_checklist" && a.title) {
+      // A shoot checklist from the studio's template, titled, attached to a project or with its own date
+      const { projects = [], studio } = ctx.data;
+      const p = projects.find((x) => x.id === a.project_id);
+      const title = String(a.title).trim().slice(0, 120);
+      buttons.push({ label: p ? tx("Make \"{title}\" checklist for {project}", { title, project: p.title }) : tx("Make the \"{title}\" checklist", { title }), primary: true, run: async () => {
+        let items = fromTemplate(templateOf(studio));
+        for (const it of (a.items || []).slice(0, 30)) items = addItem(items, it, { done: false });
+        await ctx.ui.insert("shoot_checklists", { project_id: p?.id || null, title, shoot_date: p ? null : (/^\d{4}-\d{2}-\d{2}$/.test(a.shoot_date || "") ? a.shoot_date : null), items });
+        return { text: tx("Done. \"{title}\" has {n} things to tick. It's in Shoot checklists on your dashboard.", { title, n: items.length }) + (p ? " " + tx("It's attached to {project}.", { project: p.title }) : ""), buttons: [{ label: tx("Open Today"), run: () => { ctx.ui.nav(PAGES.today); return null; } }] };
+      } });
     } else if (tool === "edit_invoice") {
       // Changes to an existing invoice or quote: discount, lines removed / changed / added, then (optionally) send the updated one
       const i = invoices.find((x) => x.id === a.invoice_id);

@@ -4,6 +4,9 @@
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // Google sign-in comes back here (an address on Jovita's own domain, which Google's app review requires),
+    // and is passed straight on to the google-calendar function with the same code and state.
+    if (url.pathname === "/oauth/google") return Response.redirect(`https://bdyjlmgjtrzqmohkklcg.supabase.co/functions/v1/google-calendar${url.search}`, 302);
     if (!url.pathname.startsWith("/dl/")) return env.ASSETS.fetch(req);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     const key = url.pathname.slice(4).split("/").map(decodeURIComponent).join("/");

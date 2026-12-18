@@ -475,7 +475,7 @@ export function StorageCard({ plan }) {
       )}
       {paid
         ? <p><button type="button" className="btn btn-secondary" disabled={!!busy} onClick={buy}><Icon name="plus" />{busy === "buy" ? tx("One moment…") : tx("Add {gb} GB for {price} a month", { gb: STORAGE_ADDON.gb, price: STORAGE_ADDON.price })}</button></p>
-        : <p className="sub" style={{ fontSize: 14 }}>{plan.plan === "free" ? tx("Need more space? Pro has 600 GB and Studio has 1 TB.") : tx("Extra storage can be added once your trial becomes a paid plan.")}</p>}
+        : <p className="sub" style={{ fontSize: 14 }}>{plan.plan === "free" ? tx("Need more space? Pro has 100 GB and Studio has 1 TB.") : tx("Extra storage can be added once your trial becomes a paid plan.")}</p>}
     </section>
   );
 }

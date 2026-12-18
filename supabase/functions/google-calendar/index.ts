@@ -1,7 +1,9 @@
 // Jovita ⇄ Google Calendar two-way sync.
 //
-// One function, three doors:
+// One function, four doors:
 //   POST {action}  + user's Authorization header  → app actions: auth_url | sync | delete_event | disconnect
+//   POST {action: "cron"}                          → pg_cron every 15 minutes: sync every connected studio, so a shoot
+//                                                    booked in Google is never missed even when nobody has Jovita open
 //   GET  ?code&state                               → Google OAuth callback
 //   POST with X-Goog-Channel-ID header             → Google push notification ("something changed")
 //
@@ -10,6 +12,7 @@
 //
 // Secrets to set (Supabase → Edge Functions → Secrets):
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, APP_URL (e.g. https://app.getjovita.com)
+//   RESEND_API_KEY / BREVO_API_KEY (already set): to email the owner once when their Google connection stops working
 // SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY and SUPABASE_DB_URL are provided automatically.
 import postgres from "npm:postgres@3.4.5";
 
@@ -18,6 +21,9 @@ const CLIENT_ID = env("GOOGLE_CLIENT_ID");
 const CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET");
 const APP_URL = env("APP_URL") || "https://app.getjovita.com";
 const FN_URL = `${env("SUPABASE_URL")}/functions/v1/google-calendar`;
+// Where Google sends people back after they allow access. Set GOOGLE_REDIRECT_URI=https://app.getjovita.com/oauth/google
+// (Jovita's own domain, which Google's app review needs) once that address is added in Google Cloud; until then, this function.
+const REDIRECT = env("GOOGLE_REDIRECT_URI") || FN_URL;
 const SCOPE = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email openid";
 const GCAL = "https://www.googleapis.com/calendar/v3";
 
@@ -25,7 +31,7 @@ const sql = postgres(env("SUPABASE_DB_URL"), { prepare: false, max: 2 });
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-region",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 const json = (body: unknown, status = 200) =>
@@ -161,6 +167,38 @@ async function ensureWatch(studioId: string, token: string, cal: string, t: Reco
     channel_expires_at = to_timestamp(${Number(r.expiration) / 1000}) where studio_id = ${studioId}`;
 }
 
+// When a studio's Google connection stops working, email the owner once (not on every retry), so they reconnect
+// before they miss a shoot. Sent the moment the error first appears; a successful sync clears it.
+async function tellOwnerReconnect(studioId: string) {
+  try {
+    const [o] = await sql`select u.email, s.owner_first_name from public.studios s join auth.users u on u.id = s.owner_id where s.id = ${studioId}`;
+    if (!o?.email) return;
+    const first = String(o.owner_first_name || "there").split(" ")[0].replace(/[<>&"]/g, "");
+    const F = "Figtree,'Segoe UI',Helvetica,Arial,sans-serif", B = "'Bricolage Grotesque','Trebuchet MS',Arial,sans-serif";
+    const subject = "Reconnect Google Calendar so you don't miss a shoot";
+    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#F4EFFA">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4EFFA"><tr><td align="center" style="padding:32px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding:0 8px 18px;font:800 22px/1 ${B};color:#261433">jovita</td></tr>
+<tr><td style="background:#fff;border:1px solid #E4DCEE;border-radius:22px;padding:36px 36px 28px">
+<p style="margin:0 0 10px;font:800 12px/1 ${F};letter-spacing:1.6px;text-transform:uppercase;color:#8F5A00">Google Calendar</p>
+<h1 style="margin:0 0 16px;font:800 28px/1.15 ${B};color:#261433">Hi ${first}, your calendar stopped syncing</h1>
+<p style="margin:0 0 14px;font:400 16px/1.6 ${F};color:#261433">Google ended Jovita's access to your calendar, so new bookings aren't reaching Google and busy times from Google aren't reaching Jovita. It takes one click to fix.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 0"><tr><td style="border-radius:12px;background:#261433"><a href="${APP_URL}/settings?tab=connections" style="display:inline-block;padding:15px 26px;font:700 16px/1 ${F};color:#fff;text-decoration:none">Reconnect Google Calendar</a></td></tr></table>
+<p style="margin:22px 0 0;font:400 14px/1.6 ${F};color:#5E5069">Your bookings are safe in Jovita. Questions? Just reply to this email.</p></td></tr>
+<tr><td style="padding:18px 8px 0;font:400 12px/1.6 ${F};color:#5E5069">You're getting this because you connected Google Calendar to Jovita. Jovita · getjovita.com</td></tr></table></td></tr></table></body></html>`;
+    const from = { email: "hello@getjovita.com", name: "Jovita" };
+    if (env("RESEND_API_KEY")) {
+      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: `${from.name} <${from.email}>`, to: [o.email], reply_to: from.email, subject, html }) });
+      if (r.ok) return;
+    }
+    const key = env("BREVO_API_KEY") || env("BREVO");
+    if (key) await fetch("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": key, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ sender: from, replyTo: from, to: [{ email: o.email }], subject, htmlContent: html }) });
+  } catch (e) { console.error("reconnect email", (e as Error).message); }
+}
+const expired = (m: string | null | undefined) => /Reconnect Google Calendar/i.test(m || "");
+
 async function syncStudio(studioId: string) {
   const [t] = await sql`select * from private.google_tokens where studio_id = ${studioId}`;
   const [c] = await sql`select calendar_id from public.calendar_connections where studio_id = ${studioId}`;
@@ -173,7 +211,10 @@ async function syncStudio(studioId: string) {
     await sql`update public.calendar_connections set last_synced_at = now(), last_error = null where studio_id = ${studioId}`;
     return { pushed, pulled };
   } catch (e) {
+    const [prev] = await sql`select last_error from public.calendar_connections where studio_id = ${studioId}`;
     await sql`update public.calendar_connections set last_error = ${(e as Error).message} where studio_id = ${studioId}`;
+    // First time it's gone: tell the owner (once). Later retries stay quiet.
+    if (expired((e as Error).message) && !expired(prev?.last_error)) await tellOwnerReconnect(studioId);
     throw e;
   }
 }
@@ -215,7 +256,7 @@ Deno.serve(async (req) => {
       const r = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ code: url.searchParams.get("code")!, client_id: CLIENT_ID, client_secret: CLIENT_SECRET, redirect_uri: FN_URL, grant_type: "authorization_code" }),
+        body: new URLSearchParams({ code: url.searchParams.get("code")!, client_id: CLIENT_ID, client_secret: CLIENT_SECRET, redirect_uri: REDIRECT, grant_type: "authorization_code" }),
       });
       const tok = await r.json();
       if (!r.ok || !tok.refresh_token) throw new Error(tok.error_description || "Google didn't return access. Try again.");
@@ -232,8 +273,20 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 3. App actions
+  // 3. pg_cron, every 15 minutes: sync every studio whose connection still works (dead ones wait for a reconnect).
+  //    Safe to call any time: it only syncs what's connected and returns counts, nothing else.
   if (req.method !== "POST") return json({ error: "Not found" }, 404);
+  const body = await req.clone().json().catch(() => ({}));
+  if (body?.action === "cron" && !(req.headers.get("Authorization") || "").includes(".")) {
+    if (!CLIENT_ID || !CLIENT_SECRET) return json({ error: "missing Google keys" }, 500);
+    const list = await sql`select t.studio_id from private.google_tokens t join public.calendar_connections c on c.studio_id = t.studio_id
+      where coalesce(c.last_error, '') not like '%Reconnect Google Calendar%'`;
+    let ok = 0, failed = 0;
+    for (const r of list) { try { await syncStudio(r.studio_id); ok++; } catch { failed++; } }
+    return json({ ok: true, studios: list.length, synced: ok, failed });
+  }
+
+  // 4. App actions
   try {
     const studioId = await studioFromRequest(req);
     const { action, google_event_id, from } = await req.json().catch(() => ({}));
@@ -241,7 +294,7 @@ Deno.serve(async (req) => {
 
     if (action === "auth_url") {
       const q = new URLSearchParams({
-        client_id: CLIENT_ID, redirect_uri: FN_URL, response_type: "code", scope: SCOPE,
+        client_id: CLIENT_ID, redirect_uri: REDIRECT, response_type: "code", scope: SCOPE,
         access_type: "offline", prompt: "consent", include_granted_scopes: "true",
         state: await makeState(studioId, from === "app" ? "app" : "web"),
       });

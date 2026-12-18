@@ -23,8 +23,8 @@ function email(o: { first: string; plan: string; gift: boolean; days: number; un
     ? `Your ${o.gift ? "free " : ""}${plan} plan ended, so your studio is on Free now. Everything you made is safe.`
     : `Your ${o.gift ? "free " : ""}${plan} plan ends on <b>${esc(date)}</b>.${o.gift ? " We hope you enjoyed it." : ""}`;
   const keep = ended
-    ? `Renew to bring back your logo on client pages, ${plan === "Studio" ? "unlimited Ask Jovita, 1 TB of storage and RAW photos" : "300 Ask Jovita questions a month and 600 GB of storage"}.`
-    : `To keep your logo on client pages, ${plan === "Studio" ? "unlimited Ask Jovita and 1 TB of storage" : "300 Ask Jovita questions a month and 600 GB of storage"}, renew before then. It takes a minute.`;
+    ? `Renew to bring back your logo on client pages, ${plan === "Studio" ? "unlimited Ask Jovita, 1 TB of storage and RAW photos" : "300 Ask Jovita questions a month and 100 GB of storage"}.`
+    : `To keep your logo on client pages, ${plan === "Studio" ? "unlimited Ask Jovita and 1 TB of storage" : "300 Ask Jovita questions a month and 100 GB of storage"}, renew before then. It takes a minute.`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#F4EFFA">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4EFFA"><tr><td align="center" style="padding:32px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding:0 8px 18px;font:800 22px/1 ${B};color:#261433">jovita</td></tr>

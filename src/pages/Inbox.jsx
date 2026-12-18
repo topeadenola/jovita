@@ -148,7 +148,8 @@ export default function Inbox() {
         window.open(mailLink(c.email, tx("Re: your message"), body), "_self", "noopener");
         await insert("messages", { client_id: t.cid, channel, from_client: false, read: true, body: body.slice(0, 4000) });
         setText("");
-        return toast(tx("Your email app opened with your reply. Press send there."));
+        // Say why, so a problem with Jovita's email is noticed instead of hidden
+        return toast(tx("Jovita couldn't send it ({why}). Your email app opened with your reply instead: press send there.", { why: r.reason || tx("email is unavailable") }));
       }
       await insert("messages", { client_id: t.cid, channel, from_client: false, read: true, body: body.slice(0, 4000) });
       setText("");

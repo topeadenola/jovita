@@ -22,11 +22,12 @@ export function DataProvider({ session, children }) {
     setLinkStudio(studio);
     TABLES.forEach((t, i) => { next[t] = results[i].data || []; });
     setState(next);
-    // Pull fresh Google Calendar changes at most every 5 minutes
+    // Pull fresh Google Calendar changes at most every 5 minutes (the server also syncs every 15 minutes on its own).
+    // A connection Google has ended isn't retried here: the Connections card asks the owner to reconnect.
     const conn = next.calendar_connections?.[0];
-    if (conn && (!conn.last_synced_at || Date.now() - new Date(conn.last_synced_at) > 5 * 6e4) && !syncing.current) {
+    if (conn && !/Reconnect Google Calendar/i.test(conn.last_error || "") && (!conn.last_synced_at || Date.now() - new Date(conn.last_synced_at) > 5 * 6e4) && !syncing.current) {
       syncing.current = true;
-      supabase.functions.invoke("google-calendar", { body: { action: "sync" } })
+      supabase.functions.invoke("google-calendar", { body: { action: "sync" }, region: "eu-west-2" })
         .then(({ data: r, error: e }) => { if (!e && r && (r.pushed || r.pulled)) load(); })
         .finally(() => { syncing.current = false; });
     }
@@ -38,7 +39,7 @@ export function DataProvider({ session, children }) {
   // When bookings change, push them to Google Calendar if it's connected
   const pushCal = async (table) => {
     if (table !== "bookings" || !state.calendar_connections?.length) return;
-    await supabase.functions.invoke("google-calendar", { body: { action: "sync" } }).catch(() => {});
+    await supabase.functions.invoke("google-calendar", { body: { action: "sync" }, region: "eu-west-2" }).catch(() => {});
     await load();
   };
   const insert = async (table, row) => {
@@ -57,7 +58,7 @@ export function DataProvider({ session, children }) {
   };
   const remove = async (table, id) => {
     const gid = table === "bookings" && (state.bookings || []).find((b) => b.id === id)?.google_event_id;
-    if (gid) await supabase.functions.invoke("google-calendar", { body: { action: "delete_event", google_event_id: gid } }).catch(() => {});
+    if (gid) await supabase.functions.invoke("google-calendar", { body: { action: "delete_event", google_event_id: gid }, region: "eu-west-2" }).catch(() => {});
     const { error } = await supabase.from(table).delete().eq("id", id);
     if (error) throw error;
     await load();

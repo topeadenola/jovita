@@ -360,7 +360,7 @@ export default function GalleryEditor({ id, onClose }) {
     const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
     list.sort((a, b) => byName.compare(a.name, b.name));
     if (!list.length) { if (!raws.length) toast(tx("Add photos (JPG, PNG, WebP, HEIC) or videos (MP4, MOV).")); return; }
-    // Storage limit for the plan (Free 500 MB, Pro 600 GB, Studio 1 TB, plus any extra storage)
+    // Storage limit for the plan (Free 500 MB, Pro 100 GB, Studio 1 TB, plus any extra storage)
     const batch = list.reduce((n, f) => n + f.size, 0);
     try {
       const { data: q } = await supabase.rpc("storage_quota");

@@ -66,7 +66,7 @@ export function GoogleCard() {
   const call = async (action) => {
     setBusy(true);
     try {
-      const { data, error } = await supabase.functions.invoke("google-calendar", { body: { action, from: "web" } });
+      const { data, error } = await supabase.functions.invoke("google-calendar", { body: { action, from: "web" }, region: "eu-west-2" });
       if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch { /* keep */ } throw new Error(m); }
       return data;
     } finally { setBusy(false); }
@@ -94,9 +94,14 @@ export function GoogleCard() {
           : tx(
           "Book here and it shows in Google. Busy in Google and Jovita knows, so you never double-book."
         )}</p>
-        {conn?.last_error && <p className="err" style={{ fontSize: 13 }}>{conn.last_error}</p>}
+        {conn?.last_error && (/Reconnect Google Calendar/i.test(conn.last_error)
+          ? <p className="err" style={{ fontSize: 13 }}><b>{tx("Google stopped syncing.")}</b> {tx("New bookings aren't reaching your calendar. Reconnect to fix it: your bookings are safe.")}</p>
+          : <p className="err" style={{ fontSize: 13 }}>{conn.last_error}</p>)}
       </div>
-      {conn ? (<div style={{ display: "flex", gap: 8 }}>
+      {conn && /Reconnect Google Calendar/i.test(conn.last_error || "") ? (<div style={{ display: "flex", gap: 8 }}>
+        <button className="btn btn-primary btn-sm" disabled={busy} onClick={connect}>{busy ? tx("Opening Google…") : tx("Reconnect Google Calendar")}</button>
+        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={disconnect}>{tx("Disconnect")}</button></div>)
+      : conn ? (<div style={{ display: "flex", gap: 8 }}>
         <button className="btn btn-secondary btn-sm" disabled={busy} onClick={sync}>{busy ? tx("Syncing…") : tx("Sync now")}</button>
         <button className="btn btn-ghost btn-sm" disabled={busy} onClick={disconnect}>{tx("Disconnect")}</button></div>)
         : <button className="btn btn-primary" disabled={busy} onClick={connect}>{busy ? tx("Opening Google…") : tx("Connect Google Calendar")}</button>}
