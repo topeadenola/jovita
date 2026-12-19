@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../supabase";
 import { GalleryPreview, downloadUrl, isRaw, isVideo, publicUrl, thumbUrl } from "../components/GalleryEditor";
@@ -9,6 +9,7 @@ import Icon, { Mark } from "../components/Icon";
 import { tx, txn } from "../lib/i18n";
 import { fdate } from "../lib/format";
 import { LangSwitch } from "../components/Lang";
+import { manyToPhotos, photoFile, photosAppOk, toPhotos, usePhotosApp } from "../lib/savePhotos";
 
 // Who's viewing: the invited email, or a private id kept in this browser
 const VKEY = "jv-viewer";
@@ -115,6 +116,15 @@ export default function ClientGallery({ token: given }) {
   // Slideshow: Pro and Studio galleries only, photos in the current view (videos skipped)
   const [show, setShow] = useState(false);
   const slides = useMemo(() => photos.filter((p) => !isVideo(p.path)), [photos]);
+  // iPhone/iPad: downloads go into Photos through the share sheet. The open photo is fetched ahead, so Download works on the first tap.
+  const toPhotosApp = useMemo(() => usePhotosApp(), []);
+  const ready = useRef(new Map()); // photo id → File
+  const [howSave, setHowSave] = useState(null); // iPhone "Download all": { n, pick(choice) } → Photos or a zip file
+  useEffect(() => {
+    const p = photos[open];
+    if (!toPhotosApp || !dl0.on || !p || !photosAppOk(p) || isVideo(p.path) || ready.current.has(p.id)) return;
+    photoFile(p).then((f) => { ready.current.set(p.id, f); if (ready.current.size > 6) ready.current.delete(ready.current.keys().next().value); }).catch(() => {});
+  }, [open, photos, toPhotosApp, dl0.on]);
   const canShow = g?.studio?.branded === true && slides.length > 1;
   // Tell the studio someone opened the gallery (not when the studio itself is looking)
   const viewKey = g ? String(g.viewer?.email || (shared ? guest : vemail) || vid || "").toLowerCase() : "";
@@ -161,11 +171,29 @@ export default function ClientGallery({ token: given }) {
     if (res === "pin") return setPinAsk(() => async (p2) => { const r2 = await clearance(args, p2, nm, em); if (r2 === "ok") { setPin(p2); writeLS("jv-gpin-" + token, p2); setPinAsk(null); go(); } else return tx("That PIN didn't work. Ask your photographer for it."); });
     window.alert?.(tx("Downloads are switched off for this gallery."));
   });
-  const saveOne = (p) => withPin({ p_photo: p.id, p_kind: "photo", p_files: 1, p_label: p.name || "" }, () => {
+  const saveOne = (p) => withPin({ p_photo: p.id, p_kind: "photo", p_files: 1, p_label: p.name || "" }, async () => {
+    if (toPhotosApp && photosAppOk(p)) {
+      try { await toPhotos([ready.current.get(p.id) || await photoFile(p)], tx("Your photo is ready")); }
+      catch (e) { window.alert?.(e.message); }
+      return;
+    }
     const a = document.createElement("a"); a.href = downloadUrl(p.path, p.name || undefined); a.download = p.name || ""; a.rel = "noopener";
     document.body.appendChild(a); a.click(); a.remove();
   });
   const saveZip = (list, label) => withPin({ p_photo: null, p_kind: "zip", p_files: list.length, p_label: label }, async () => {
+    // iPhone/iPad: into Photos, 30 at a time, instead of a zip that can only go to Files (RAW files still come as a zip)
+    const choice = toPhotosApp && list.some(photosAppOk)
+      ? await new Promise((pick) => setHowSave({ n: list.length, pick: (c) => { setHowSave(null); pick(c); } }))
+      : "zip";
+    if (choice === "cancel") return;
+    if (choice === "photos") {
+      setZipping({ done: 0, total: list.filter(photosAppOk).length });
+      try { await manyToPhotos(list, (done, total) => setZipping({ done, total })); }
+      catch (e) { window.alert?.(tx("The download stopped: {err}", { err: e.message })); }
+      setZipping(null);
+      list = list.filter((p) => !photosAppOk(p));
+      if (!list.length) return;
+    }
     const { downloadZip } = await import("client-zip");
     const base = (d.title || "Gallery").replace(/[^\w\- ]+/g, "").trim() || "Gallery";
     const used = new Map();
@@ -386,6 +414,19 @@ export default function ClientGallery({ token: given }) {
             {favOn && <button type="button" className="btn btn-secondary btn-sm" aria-pressed={mine.has(cur.id)} onClick={() => toggleFav(cur)}><Icon name="heart" />{mine.has(cur.id) ? tx("Favourite") : tx("Add to favourites")}</button>}
             {!shared && <button type="button" className="btn btn-secondary btn-sm" aria-pressed={panel} onClick={() => setPanel(!panel)}><Icon name="chat" />{noteCount[cur.id] ? tx("Notes ({n})", { n: noteCount[cur.id] }) : tx("Leave a note")}</button>}
             {dl.on && <button type="button" className="btn btn-secondary btn-sm" onClick={() => saveOne(cur)}><Icon name="download" />{tx("Download")}</button>}
+          </div>
+        </div>
+      )}
+      {howSave && (
+        <div className="scrim modal-wrap" style={{ zIndex: 90 }} onMouseDown={(e) => e.target === e.currentTarget && howSave.pick("cancel")}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="how-save-t">
+            <h2 id="how-save-t" className="h-m">{txn(howSave.n, "Save {n} photo", "Save {n} photos")}</h2>
+            <p className="sub" style={{ fontSize: 14 }}>{tx("Put them in your Photos app, or download them as one zip file to your Files.")}</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <button type="button" className="btn btn-primary" autoFocus onClick={() => howSave.pick("photos")}><Icon name="download" />{tx("Save to Photos")}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => howSave.pick("zip")}>{tx("Download as a zip file")}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => howSave.pick("cancel")}>{tx("Cancel")}</button>
+            </div>
           </div>
         </div>
       )}
