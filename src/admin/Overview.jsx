@@ -126,8 +126,9 @@ export default function Overview({ ctx }) {
         <Kpi icon="plus" label="New signups" value={n(d.signups)} d={delta(d.signups, d.signups_prev)} foot={`last ${rangeText}`} spark={spark} />
         <Kpi icon="pulse" label="Active studios" value={n(d.active)} foot={`signed in this month · ${d.studios ? Math.round((d.active / d.studios) * 100) : 0}% of all`} />
         <Kpi icon="trophy" label="Paying subscribers" value={n(d.paying)} d={delta(d.paying, d.paying_prev)} foot={`${conv}% of studios pay`} />
-        <Kpi hero icon="wallet" label="Monthly revenue (estimated)" value={mrr.length ? money(mrr[0][1], mrr[0][0]) : money(0)} extra={mrr.slice(1).map(([c, v]) => money(v, c))}
-          foot={Object.keys(d.billing || {}).length ? `${money(byValue(d.billing)[0][1], byValue(d.billing)[0][0])} collected` : "From plan prices · billing connects later"} />
+        {/* Only money that actually came in: no estimates */}
+        <Kpi hero icon="wallet" label="Money collected" value={byValue(d.billing || {}).length ? money(byValue(d.billing)[0][1], byValue(d.billing)[0][0]) : money(0)} extra={byValue(d.billing || {}).slice(1).map(([c, v]) => money(v, c))}
+          foot={`Money actually received · ${rangeText === "all time" ? "all time" : `last ${rangeText}`}`} />
         <Kpi icon="send" label="Invoices sent" value={n(d.invoices_sent || 0)} foot={`by studios, last ${rangeText}`} />
       </div>
 
