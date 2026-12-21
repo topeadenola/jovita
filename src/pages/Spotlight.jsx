@@ -65,7 +65,7 @@ export function SpotlightList() {
   useEffect(() => { document.title = tx("Spotlight · Jovita"); }, []);
   const [kind, setKind] = useState("all");
   // One grid: this week's creative first, then newest first. The tag on each card says what it is.
-  const week = posts?.find((p) => p.kind === "creative_of_week");
+  const week = posts?.find((p) => p.kind === "Creative_of_week");
   const all = week ? [week, ...posts.filter((p) => p !== week)] : posts || [];
   const kinds = Object.keys(KIND).filter((k) => all.some((p) => p.kind === k));
   const shown = kind === "all" ? all : all.filter((p) => p.kind === kind);
