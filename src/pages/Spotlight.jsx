@@ -60,7 +60,7 @@ export function usePosts() {
   return posts;
 }
 
-export function SpotlightList() {
+export function SpotlightList() {  useEffect(() => { document.title = "Photography Business Tips & Creative Stories | Jovita Spotlight"; const m = document.querySelector('meta[name="description"]'); if (m) m.setAttribute("content", "Tips on pricing, clients and gear for photographers and creatives, plus featured projects from Africa, the UK and the USA."); }, []);
   const posts = usePosts();
   useEffect(() => { document.title = tx("Spotlight · Jovita"); }, []);
   const [kind, setKind] = useState("all");
@@ -75,7 +75,7 @@ export function SpotlightList() {
       <main className="sp-main">
         <div className="sp-head">
           <p className="eyebrow">{tx("Spotlight")}</p>
-          <h1>{tx("Photography Business Tips & Creative Stories | Jovita Spotlight.")}</h1>
+          <h1>{tx("Photography Business Tips & Creative Stories.")}</h1>
           <p className="sub">{tx("Practical advice on pricing, clients, contracts and gear, plus featured work from photographers, videographers and makeup artists in Africa, the UK and the USA and across the world.")}</p>
         </div>
         {posts === null ? <div className="loading" style={{ minHeight: 300 }}>{tx("Loading…")}</div> : !posts.length ? (
