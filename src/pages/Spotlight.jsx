@@ -60,7 +60,8 @@ export function usePosts() {
   return posts;
 }
 
-export function SpotlightList() {  useEffect(() => { document.title = "Photography Business Tips & Creative Stories | Jovita Spotlight"; const m = document.querySelector('meta[name="description"]'); if (m) m.setAttribute("content", "Tips on pricing, clients and gear for photographers and creatives, plus featured projects from Africa, the UK and the USA."); }, []);
+export function SpotlightList() {  useEffect(() => {
+  document.title = "Photography Business Tips & Creative Stories | Jovita Spotlight"; const m = document.querySelector('meta[name="description"]'); if (m) m.setAttribute("content", "Tips on pricing, clients and gear for photographers and creatives, plus featured projects from Africa, the UK and the USA."); }, []);
   const posts = usePosts();
   useEffect(() => { document.title = tx("Spotlight · Jovita"); }, []);
   const [kind, setKind] = useState("all");
