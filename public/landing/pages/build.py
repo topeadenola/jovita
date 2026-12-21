@@ -264,6 +264,13 @@ PRIV = [
 <li>The photographer or event organiser decides to use Event Drop. We handle the data for them.</li>
 <li>You can withdraw your consent at any time by emailing <a href="mailto:hello@getjovita.com">hello@getjovita.com</a>, and we'll delete anything still held.</li></ul>
 <p>Event Drop uses automated face matching only to sort photos. It doesn't make any decision about you that has legal or similar effects. Event Drop isn't for children to use on their own: if you're under 18, a parent or guardian needs to agree and take the selfie with you, or you can use your guest code instead.</p>"""),
+ ("google", "Google Calendar", """<p>If you choose to connect Google Calendar, Jovita asks Google for permission to see and edit the events in your calendar, and to see your Google email address. We use this only to keep your Jovita bookings and your Google Calendar in step:</p>
+<ul><li><b>What we read:</b> the time, title and all-day setting of your calendar events, so Jovita can show when you're busy and stop you being double-booked, and your Google email address, so you can see which account is connected.</li>
+<li><b>What we write:</b> the bookings you make in Jovita are added to your Google Calendar, and changed or removed there when you change or cancel them in Jovita.</li>
+<li><b>What we keep:</b> your Google email, a secure sign-in token (stored encrypted, never shown in the app), and the time and title of your events for the coming weeks. We don't keep event descriptions, attendees or attachments.</li>
+<li><b>Who sees it:</b> only you, inside your own studio. We never sell Google data, never use it for advertising, never share it with anyone else, and never send it to Ask Jovita or any other AI, or use it to train AI models.</li>
+<li><b>Removing it:</b> disconnect Google Calendar in Settings › Connections at any time. We then tell Google to cancel Jovita's access and delete your token and every Google event we kept, straight away. You can also remove Jovita's access in your Google Account at myaccount.google.com/permissions. Deleting your Jovita account deletes it too.</li></ul>
+<p>Jovita's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>"""),
  ("use", "How we use it", """<ul><li>To provide Jovita: storing your work, showing client pages and galleries, sending the emails you ask us to send, and syncing your calendar.</li>
 <li>To send you account emails: sign-in links, password resets, trial and plan updates, and important service notices.</li>
 <li>To power Ask Jovita: when you ask a question, the relevant details from your studio are sent to our AI provider to create an answer. They are not used to train AI models.</li>
@@ -306,7 +313,7 @@ priv_body = f"""
 <p class="eyebrow">Privacy</p>
 <h1>Privacy policy</h1>
 <p class="lead">Plain words on what we collect, why, and how you stay in control.</p>
-<p class="meta">Last updated 18 December 2026</p>
+<p class="meta">Last updated 21 December 2026</p>
 </div></section>
 <div class="wrap layout">
 {toc([(i, t) for i, t, _ in PRIV])}
@@ -318,7 +325,8 @@ priv_body = f"""
 # ---------------- TERMS OF SERVICE ----------------
 TERMS = [
  ("who", "1. Who you're dealing with", """<p>Jovita is a product run by HorploadWorks Limited, a company registered in Nigeria (RC 9291902), of No 4 Akin Yemi Street, Lagos, Lagos State, Nigeria. When you pay for a Jovita plan, the charge may show as "Jovita by HorploadWorks". By creating a studio, you agree to these terms.</p>"""),
- ("plans", "2. Plans, prices and currency", """<p>Jovita has a Free plan and two paid plans: Pro (₦15,000 a month or ₦171,000 a year) and Studio (₦30,000 a month or ₦342,000 a year). Our prices are set in naira. On our website and in the app you can also see them in pounds, dollars, euros or CFA, worked out with that day's exchange rate as a guide. You pay in naira, or in US dollars where we offer it; a dollar price is worked out from naira with that day's rate, so it can change slightly from one payment to the next. Some features, like Event Drop, are only on certain plans.</p>"""),
+ ("plans", "2. Plans, prices and currency", """<p>Jovita has a Free plan and two paid plans: Pro (₦15,000 a month or ₦171,000 a year) and Studio (₦30,000 a month or ₦342,000 a year). Our prices are set in naira. On our website and in the app you can also see them in pounds, dollars, euros or CFA, worked out with that day's exchange rate as a guide. You pay in naira, or in US dollars where we offer it; a dollar price is worked out from naira with that day's rate, so it can change slightly from one payment to the next. Some features, like Event Drop, are only on certain plans.</p>
+<p>On a paid plan you can add extra gallery storage: 250 GB for ₦7,500 a month, paid one month at a time. It isn't charged automatically, and it's refunded like a monthly plan.</p>"""),
  ("trial", "3. Free trial", """<p>New studios can try Pro free for 7 days with no card. When the trial ends, you go back to Free unless you choose to upgrade.</p>"""),
  ("renewal", "4. Renewal", """<p>If you pay in naira, your plan doesn't renew by itself. We email you a link to pay 7 days and 1 day before your plan ends. If you haven't paid by the end date, you keep your plan for 3 more days, then move to Free.</p>
 <p>If you pay in US dollars and choose to renew automatically, your plan renews at the end of each month or year using the card you gave us, until you cancel. We'll email you at least 7 days before a yearly plan renews, with the price.</p>"""),
@@ -343,7 +351,7 @@ terms_body = f"""
 <p class="eyebrow">Terms</p>
 <h1>Terms of Service</h1>
 <p class="lead">The agreement between your studio and Jovita, in plain words.</p>
-<p class="meta">Last updated 18 December 2026</p>
+<p class="meta">Last updated 21 December 2026</p>
 </div></section>
 <div class="wrap layout">
 {toc([(i, t) for i, t, _ in TERMS])}
