@@ -1,13 +1,15 @@
 // Jovita speaks English, French, Spanish, Portuguese and Swahili.
 // Strings are written in English in the code and looked up here: tx("Add client") → "Ajouter un client".
 // Missing translations fall back to English, so nothing ever shows blank.
-import fr from "../locales/fr.json";
-import es from "../locales/es.json";
-import pt from "../locales/pt.json";
-import sw from "../locales/sw.json";
-
+// Each translation (about 130 KB) is downloaded only when someone uses that language, so English visitors download none.
 export const LANGS = [["en", "English"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["sw", "Kiswahili"]];
-const DICT = { en: {}, fr, es, pt, sw };
+const LOADERS = { fr: () => import("../locales/fr.json"), es: () => import("../locales/es.json"), pt: () => import("../locales/pt.json"), sw: () => import("../locales/sw.json") };
+const DICT = { en: {} };
+// Load a language's words (instant for English or one already loaded). Never fails: on a bad connection it stays in English.
+export async function loadLang(l) {
+  if (!LOADERS[l] || DICT[l]) return;
+  try { DICT[l] = (await LOADERS[l]()).default; } catch { /* offline: English until it loads */ }
+}
 
 // Where a country's people most likely want the app
 const COUNTRY_LANG = {
@@ -28,7 +30,7 @@ const LOCALE = { en: "en-GB", fr: "fr-FR", es: "es-ES", pt: "pt-PT", sw: "sw-TZ"
 let lang = "en";
 let country = "";
 export const getLang = () => lang;
-export const isLang = (l) => Object.prototype.hasOwnProperty.call(DICT, l);
+export const isLang = (l) => LANGS.some(([k]) => k === l);
 export const langForCountry = (cc) => COUNTRY_LANG[String(cc || "").toUpperCase()];
 
 // Saved choice → studio setting → where you are → your phone/browser language → English

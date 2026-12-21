@@ -1,33 +1,39 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
+// Pages load when they're first opened, so the first screen downloads only what it needs
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "./supabase";
 import { DataProvider, useData } from "./lib/data";
 import Shell from "./components/Shell";
 import Auth, { NewPassword } from "./pages/Auth";
 import { TwoStepGate, needsCode } from "./components/TwoStep";
-import Portal from "./pages/Portal";
-import Today from "./pages/Today";
-import Inbox from "./pages/Inbox";
-import Clients from "./pages/Clients";
-import Projects from "./pages/Projects";
-import Bookings from "./pages/Bookings";
-import Calendar from "./pages/Calendar";
-import Money from "./pages/Money";
-import Galleries from "./pages/Galleries";
-import Settings from "./pages/Settings";
+const Portal = lazy(() => import("./pages/Portal"));
+const Today = lazy(() => import("./pages/Today"));
+const Inbox = lazy(() => import("./pages/Inbox"));
+const Clients = lazy(() => import("./pages/Clients"));
+const Projects = lazy(() => import("./pages/Projects"));
+const Bookings = lazy(() => import("./pages/Bookings"));
+const Calendar = lazy(() => import("./pages/Calendar"));
+const Money = lazy(() => import("./pages/Money"));
+const Galleries = lazy(() => import("./pages/Galleries"));
+const Settings = lazy(() => import("./pages/Settings"));
 import { tx } from "./lib/i18n";
 import { useLang } from "./components/Lang";
-import Onboarding from "./pages/Onboarding";
-import ClientGallery from "./pages/ClientGallery";
-import StudioSite from "./pages/StudioSite";
-import InvoiceView from "./pages/InvoiceView";
-import CallSheetPage from "./pages/CallSheetPage";
+const Onboarding = lazy(() => import("./pages/Onboarding"));
+const ClientGallery = lazy(() => import("./pages/ClientGallery"));
+const StudioSite = lazy(() => import("./pages/StudioSite"));
+const InvoiceView = lazy(() => import("./pages/InvoiceView"));
+const CallSheetPage = lazy(() => import("./pages/CallSheetPage"));
 import { onStudioHost } from "./lib/links";
-import { SpotlightList, SpotlightPost } from "./pages/Spotlight";
+const SpotlightList = lazy(() => import("./pages/Spotlight").then((m) => ({ default: m.SpotlightList })));
+const SpotlightPost = lazy(() => import("./pages/Spotlight").then((m) => ({ default: m.SpotlightPost })));
 import { LeaveGuard } from "./lib/unsaved";
 import { applyTheme, getSaved } from "./lib/theme";
-import { EventsList, EventPage, DropPage, EditorJoin } from "./pages/Events";
-import { EventJoin, EventMine } from "./pages/EventGuest";
+const EventsList = lazy(() => import("./pages/Events").then((m) => ({ default: m.EventsList })));
+const EventPage = lazy(() => import("./pages/Events").then((m) => ({ default: m.EventPage })));
+const DropPage = lazy(() => import("./pages/Events").then((m) => ({ default: m.DropPage })));
+const EditorJoin = lazy(() => import("./pages/Events").then((m) => ({ default: m.EditorJoin })));
+const EventJoin = lazy(() => import("./pages/EventGuest").then((m) => ({ default: m.EventJoin })));
+const EventMine = lazy(() => import("./pages/EventGuest").then((m) => ({ default: m.EventMine })));
 
 function Studio() {
   const { loading, error, studio } = useData();
@@ -50,6 +56,7 @@ function Studio() {
   if (!studio.onboarded) return <Onboarding />;
   return (
     <Shell>
+      <Suspense fallback={<div className="loading">{tx("Loading…")}</div>}>
       <Routes>
         <Route path="/" element={<Today />} />
         <Route path="/inbox" element={<Inbox />} />
@@ -68,6 +75,7 @@ function Studio() {
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </Shell>
   );
 }
@@ -125,6 +133,7 @@ function JovitaApp() {
   return (
     <>
     <LeaveGuard />
+    <Suspense fallback={<div className="loading">{tx("Loading…")}</div>}>
     <Routes>
       <Route path="/p/:token" element={<Portal />} />
       <Route path="/g/:token" element={<ClientGallery />} />
@@ -148,6 +157,7 @@ function JovitaApp() {
         }
       />
     </Routes>
+    </Suspense>
     </>
   );
 }

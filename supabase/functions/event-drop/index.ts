@@ -328,9 +328,10 @@ async function matchPhoto(p: Record<string, any>, d: Record<string, any>) {
 
 async function tick(dropId?: string) {
   const sent: string[] = [], failed: string[] = [];
-  // 1. Send links that are due: guests with unsent photos, a few minutes after their last new photo
-  const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const drops = await get(`event_drops?select=id,settings${dropId ? `&id=eq.${dropId}` : `&created_at=gt.${since}`}`);
+  // 1. Send links that are due: guests with unsent photos, a few minutes after their last new photo.
+  // Only events that actually have photos waiting are looked at, so this stays quick however many events there are.
+  const waiting = dropId ? [dropId] : [...new Set((await get(`event_photo_guests?sent_at=is.null&select=drop_id&limit=10000`)).map((r: any) => r.drop_id))];
+  const drops = waiting.length ? await get(`event_drops?id=in.${inList(waiting.slice(0, 200))}&select=id,settings`) : [];
   for (const d of drops) {
     const { sendAfter, autoSend } = settingsOf(d);
     if (!autoSend) continue;

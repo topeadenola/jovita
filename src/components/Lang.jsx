@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useState } from "react";
-import { LANGS, getLang, guessCountry, pickLang, setLang, tx } from "../lib/i18n";
+import { LANGS, getLang, guessCountry, loadLang, pickLang, setLang, tx } from "../lib/i18n";
 
 const KEY = "jovita-lang";
 const read = () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } };
@@ -8,12 +8,14 @@ const write = (v) => { try { if (v) localStorage.setItem(KEY, v); else localStor
 // Locally (no Netlify) we fall back to the browser's region or time zone
 export const countryCookie = () => guessCountry((document.cookie.match(/(?:^|; )jv_country=([A-Z]{2})/) || [])[1] || "");
 
-// Decide before the first paint so nobody sees English flash past
-export function initLang() {
+// Decide before the first paint so nobody sees English flash past (returns once that language's words are loaded)
+export async function initLang() {
   // Coming from the landing page in another language: ?lang=fr
   const fromUrl = new URLSearchParams(location.search).get("lang");
   if (fromUrl && LANGS.some(([k]) => k === fromUrl)) write(fromUrl);
-  setLang(pickLang({ saved: read(), cc: countryCookie(), device: navigator.languages || [navigator.language] }), countryCookie());
+  const l = pickLang({ saved: read(), cc: countryCookie(), device: navigator.languages || [navigator.language] });
+  await loadLang(l);
+  setLang(l, countryCookie());
   document.documentElement.lang = getLang();
 }
 
@@ -23,10 +25,12 @@ export const useLang = () => useContext(Ctx);
 export function LangProvider({ children }) {
   const [lang, setState] = useState(getLang());
   // persist=true when the person picks it; studio language applies quietly unless they've picked one
-  const change = useCallback((l, { persist = true, auto = false } = {}) => {
+  const change = useCallback(async (l, { persist = true, auto = false } = {}) => {
     if (auto && read()) return;
     if (persist) write(l);
-    setLang(l || pickLang({ cc: countryCookie(), device: navigator.languages || [] }), countryCookie());
+    const next = l || pickLang({ cc: countryCookie(), device: navigator.languages || [] });
+    await loadLang(next);
+    setLang(next, countryCookie());
     document.documentElement.lang = getLang();
     setState(getLang());
   }, []);
