@@ -75,8 +75,8 @@ export function SpotlightList() {
       <main className="sp-main">
         <div className="sp-head">
           <p className="eyebrow">{tx("Spotlight")}</p>
-          <h1>{tx("Stories and smart business for creatives. ")}</h1>
-          <p className="sub">{tx("covers both the features and the advice posts.")}</p>
+          <h1>{tx("Photography Business Tips & Creative Stories | Jovita Spotlight.")}</h1>
+          <p className="sub">{tx("Practical advice on pricing, clients, contracts and gear, plus featured work from photographers, videographers and makeup artists in Africa, the UK and the USA and across the world.")}</p>
         </div>
         {posts === null ? <div className="loading" style={{ minHeight: 300 }}>{tx("Loading…")}</div> : !posts.length ? (
           <div className="empty" style={{ padding: 60 }}><b>{tx("The first stories are on their way")}</b><span>{tx("Check back soon.")}</span></div>
