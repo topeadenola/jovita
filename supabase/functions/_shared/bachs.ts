@@ -65,7 +65,7 @@ export async function sendMail(to: string, name: string | null, subject: string,
 // ---------------------------------------------------------------- emails, in Jovita's usual look
 export const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const F = "Figtree,'Segoe UI',Helvetica,Arial,sans-serif", B = "'Bricolage Grotesque','Trebuchet MS',Arial,sans-serif";
-export const PLAN_NAME: Record<string, string> = { pro: "Pro", studio: "Studio", free: "Free" };
+export const PLAN_NAME: Record<string, string> = { pro: "Pro", studio: "Studio", free: "Free", storage: "extra storage" };
 export const fmtMoney = (amount: number | string, cur: string) => {
   const n = Number(amount);
   const whole = Math.abs(n - Math.round(n)) < 0.005;
@@ -99,8 +99,9 @@ export async function receipt(r: Record<string, any>, studioId: string) {
     const to = s ? await ownerEmail(s.owner_id) : "";
     if (!to) return;
     const plan = PLAN_NAME[r.plan] || "Pro";
+    const extra = r.plan === "storage";
     const list: [string, string][] = [
-      ["Plan", `Jovita ${plan}, ${r.cycle === "year" ? "yearly" : "monthly"}`],
+      extra ? ["For", `${r.gb || 250} GB of extra gallery storage, one month`] : ["Plan", `Jovita ${plan}, ${r.cycle === "year" ? "yearly" : "monthly"}`],
       ["Amount paid", fmtMoney(r.amount, r.currency)],
       ...(Number(r.credit) > 0 ? [["Credit for unused days", `− ${fmtMoney(r.credit, "NGN")}`] as [string, string]] : []),
       ["Paid until", fmtDate(r.period_end)],
@@ -109,13 +110,14 @@ export async function receipt(r: Record<string, any>, studioId: string) {
     ];
     const html = emailShell({
       eyebrow: "Payment received",
-      title: `Thank you, ${String(s.owner_first_name || "there").split(" ")[0]}. You're on ${plan}.`,
+      title: extra ? `Thank you, ${String(s.owner_first_name || "there").split(" ")[0]}. Your extra ${r.gb || 250} GB is ready.` : `Thank you, ${String(s.owner_first_name || "there").split(" ")[0]}. You're on ${plan}.`,
       body: para(`We've received your payment for <b>${s.name ? s.name.replace(/[<>&"]/g, "") : "your studio"}</b>. Here's your receipt.`) + rows(list)
-        + para(s.plan_autorenew ? `Your plan renews automatically. You can cancel any time in Settings › Plan.` : `We'll email you a link to pay a week before ${fmtDate(r.period_end)}. Nothing is charged automatically.`),
+        + para(extra ? `Your extra space lasts until ${fmtDate(r.period_end)}. To keep it longer, pay for another month in Settings › Plan. Nothing is charged automatically.`
+          : s.plan_autorenew ? `Your plan renews automatically. You can cancel any time in Settings › Plan.` : `We'll email you a link to pay a week before ${fmtDate(r.period_end)}. Nothing is charged automatically.`),
       button: { href: `${APP_URL()}/settings?tab=plan`, text: "See my plan" },
       foot: "This is your receipt from Jovita (HorploadWorks), paid with Bachs.",
     });
-    await sendMail(to, s.owner_first_name, `Receipt: Jovita ${plan} · ${fmtMoney(r.amount, r.currency)}`, html);
+    await sendMail(to, s.owner_first_name, `Receipt: Jovita ${extra ? `extra storage (${r.gb || 250} GB)` : plan} · ${fmtMoney(r.amount, r.currency)}`, html);
   } catch (e) { console.error("receipt email", String((e as Error).message)); } // the payment stands either way
 }
 
@@ -132,7 +134,7 @@ export async function notifyHQ(r: Record<string, any>, studioId: string) {
       body: rows([
         ["Studio", String(s?.name || studioId)],
         ["Owner", `${s?.owner_first_name || ""} ${who ? `(${who})` : ""}`.trim()],
-        ["Plan", `${plan}, ${r.cycle === "year" ? "yearly" : "monthly"} (${kind})`],
+        ["Plan", r.plan === "storage" ? `Extra storage, ${r.gb || 250} GB for one month` : `${plan}, ${r.cycle === "year" ? "yearly" : "monthly"} (${kind})`],
         ["Amount", fmtMoney(r.amount, r.currency)],
         ["Paid until", fmtDate(r.period_end)],
         ["Reference", String(r.reference || r.invoice_id || "")],
@@ -157,7 +159,7 @@ export async function failedEmail(studioId: string, o: { plan: string; amount: n
       body: para(o.auto
         ? `We couldn't take your automatic payment of <b>${esc(fmtMoney(o.amount, o.currency))}</b> for Jovita ${plan}. Bachs will try again, or you can pay now so nothing changes.`
         : `Your payment of <b>${esc(fmtMoney(o.amount, o.currency))}</b> for Jovita ${plan} didn't go through, so no money was taken for it and your plan hasn't changed. You can try again with the same or another way to pay.`),
-      button: { href: `${APP_URL()}/settings?tab=plan&buy=${o.plan}`, text: "Try again" },
+      button: { href: o.plan === "storage" ? `${APP_URL()}/settings?tab=plan` : `${APP_URL()}/settings?tab=plan&buy=${o.plan}`, text: "Try again" },
       foot: "Payments for Jovita are handled by Bachs for HorploadWorks.",
     });
     await sendMail(to, s.owner_first_name, `Your Jovita ${plan} payment didn't go through`, html);

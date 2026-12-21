@@ -6,6 +6,8 @@
 //   POST { action: "resume" }                                       → undo that (naira plans; USD subscriptions can't be revived)
 //   POST { action: "switch", plan: "pro" }                          → a smaller plan from the next payment
 //   POST { action: "sweep" }   (no login; pg_cron)              → the same check for every open checkout from the last 2 days
+//   POST { action: "addon" }                                       → { url }: Bachs payment page for one month of extra storage
+//        (250 GB for ₦7,500, from billing_settings; paid plans only). Paying again adds another month.
 //   POST { action: "confirm" }                                      → asks Bachs about this studio's open checkouts (last 2 days);
 //        any that were paid switch the plan on now → { applied, plan, plan_status, plan_until }. A safety net for the webhook.
 //
@@ -125,6 +127,27 @@ Deno.serve(async (req) => {
       if (w.autoRenew) body.product_cart = [{ product_id: await productFor(w.plan, w.cycle, w.amount), quantity: 1 }];
       else body.pricing = { currency: w.currency, amount: w.amount.toFixed(2) };
       const chk = await bachs("POST", "/v1/checkout-sessions", body, `jovita-checkout-${reference}`);
+      const url = String(chk?.checkout_url || "");
+      if (!url) throw new Error("Bachs didn't return a payment page.");
+      await db(`billing_checkouts?reference=eq.${encodeURIComponent(reference)}`, { method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ checkout_id: chk.checkout_id || null }) });
+      return json({ url, reference });
+    }
+
+    // Extra storage: one month at a time, in naira, paid plans only
+    if (b.action === "addon") {
+      if (s.plan === "free" || s.plan_status === "trialing") return json({ error: "Extra storage can be added once you're on a paid plan." }, 400);
+      const pricing = await rpc("billing_pricing");
+      const price = Number(pricing?.addon?.price_ngn) || 7500, gb = Number(pricing?.addon?.gb) || 250;
+      const reference = `JV-${s.id.replace(/-/g, "").slice(0, 8).toUpperCase()}-XS-${Date.now().toString(36).toUpperCase()}`;
+      await db("billing_checkouts", { method: "POST", prefer: "return=minimal", body: JSON.stringify({
+        reference, studio_id: s.id, user_id: user.id, plan: "storage", cycle: "month", currency: "NGN", amount: price, credit: 0, bonus_days: 0, auto_renew: false, kind: "addon",
+      }) });
+      const back = `${APP_URL()}/settings?tab=plan`;
+      const chk = await bachs("POST", "/v1/checkout-sessions", {
+        customer: { email: user.email, name: String(s.owner_first_name || s.name || "").slice(0, 100) || undefined },
+        reference, metadata: { app: "jovita", studio_id: s.id, plan: "storage", gb, reference },
+        pricing: { currency: "NGN", amount: price.toFixed(2) }, success_url: `${back}&paid=storage`, cancel_url: back, expires_in_minutes: 60,
+      }, `jovita-checkout-${reference}`);
       const url = String(chk?.checkout_url || "");
       if (!url) throw new Error("Bachs didn't return a payment page.");
       await db(`billing_checkouts?reference=eq.${encodeURIComponent(reference)}`, { method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ checkout_id: chk.checkout_id || null }) });

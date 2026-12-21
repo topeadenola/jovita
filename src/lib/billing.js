@@ -56,7 +56,12 @@ function loadBachs() {
 // The plan switches on only when Bachs itself confirms the payment to Jovita's server (bachs-webhook, or confirmPayment
 // asking Bachs directly), never on this page's word alone.
 export async function payForPlan(plan, cycle, currency = "NGN", autoRenew = false, on = {}) {
-  const r = await call({ action: "checkout", plan, cycle, currency, auto_renew: autoRenew });
+  return openCheckout(await call({ action: "checkout", plan, cycle, currency, auto_renew: autoRenew }), on);
+}
+// One month of extra storage (250 GB for ₦7,500), paid in Bachs' pop-up like the plans
+export const payForStorage = async (on = {}) => openCheckout(await call({ action: "addon" }), on);
+
+async function openCheckout(r, on) {
   if (!r?.url) throw new Error("Couldn't open the payment page");
   let Bachs;
   try { Bachs = await loadBachs(); } catch { window.location.assign(r.url); return "page"; }

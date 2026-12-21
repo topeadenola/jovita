@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useData } from "../lib/data";
-import { PLANS, TRIAL_DAYS, YEARLY_OFF, STORAGE_ADDON, buyStorage, daysLeft, rank, requestUpgrade, startTrial, stopStorage, waitForPaidPlan } from "../lib/plan";
-import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, confirmPayment, confirmUntilPaid, convert, fmtPrice, loadPayments, loadPricing, payForPlan, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
+import { PLANS, TRIAL_DAYS, YEARLY_OFF, daysLeft, rank, requestUpgrade, startTrial, waitForPaidPlan } from "../lib/plan";
+import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, confirmPayment, confirmUntilPaid, convert, fmtPrice, loadPayments, loadPricing, payForPlan, payForStorage, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
 import { money } from "../lib/format";
 import { locale, tx, txn } from "../lib/i18n";
 import { supabase } from "../supabase";
@@ -308,7 +308,7 @@ export function PlanTab({ plan, onPlan }) {
   // Opening the Plan page: if a payment went through but Jovita wasn't told (closed the pop-up early, a lost webhook),
   // ask Bachs now and switch the plan on
   useEffect(() => {
-    if (waiting) return;
+    if (waiting || new URLSearchParams(location.search).get("paid") === "storage") return; // the storage card handles that one
     let gone = false;
     confirmPayment().then(async (r) => {
       if (gone || !(r?.applied > 0)) return;
@@ -445,25 +445,42 @@ export function SideStorage({ plan, refresh }) {
   );
 }
 
-// Settings › Plan: how much gallery space is used, and extra storage (250 GB for $5 a month)
+// Settings › Plan: how much gallery space is used, and extra storage (250 GB for ₦7,500 a month, paid with Bachs one month at a time)
 export function StorageCard({ plan }) {
   const toast = useToast();
   const [q, setQ] = useState(null);
-  const [addons, setAddons] = useState([]);
+  const [extra, setExtra] = useState(null); // the studio's extra storage, while it lasts
+  const [offer, setOffer] = useState({ gb: 250, price_ngn: 7500 });
   const [busy, setBusy] = useState("");
   const load = () => {
     supabase.rpc("storage_quota").then(({ data }) => data && setQ(data)).catch(() => {});
-    supabase.from("storage_addons").select("*").order("created_at").then(({ data }) => setAddons((data || []).filter((a) => a.status !== "expired"))).catch(() => {});
+    supabase.from("storage_addons").select("*").eq("status", "active").gt("ends_at", new Date().toISOString()).order("ends_at", { ascending: false }).limit(1)
+      .then(({ data }) => setExtra(data?.[0] || null)).catch(() => {});
   };
   useEffect(load, [plan.plan, plan.status]);
+  useEffect(() => { loadPricing().then((p) => p?.addon && setOffer(p.addon)); }, []);
+  // Back from the Bachs page (?paid=storage): ask Bachs, then show the new space
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("paid") !== "storage") return;
+    confirmUntilPaid().then(() => { load(); toast(tx("Payment received. Your extra space is ready."), true); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const paid = plan.plan !== "free" && plan.status !== "trialing";
-  const buy = async () => { setBusy("buy"); try { await buyStorage(); } catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); setBusy(""); } };
-  const stop = async (a) => {
-    if (!window.confirm(tx("Stop this extra {gb} GB? You keep it until the end of the month you've paid for.", { gb: a.gb }))) return;
-    setBusy(a.id);
-    try { await stopStorage(a.lemon_subscription_id); toast(tx("Done. You keep the extra space until the end of this month."), true); setTimeout(load, 2500); }
-    catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); }
-    setBusy("");
+  const price = fmtPrice(offer.price_ngn, "NGN");
+  const buy = async () => {
+    setBusy("buy");
+    try {
+      const how = await payForStorage({
+        completed: async () => {
+          setBusy("confirming");
+          await confirmUntilPaid();
+          load();
+          toast(tx("Payment received. Your extra space is ready."), true);
+          setBusy("");
+        },
+        closed: () => setBusy(""),
+      });
+      if (how !== "popup") return; // the full Bachs page is loading
+    } catch (e) { toast(tx("That didn't work: {err}", { err: e.message })); setBusy(""); }
   };
   if (!q) return null;
   const used = Number(q.used) || 0, limit = Number(q.limit) || 0;
@@ -476,18 +493,18 @@ export function StorageCard({ plan }) {
         <span className={`meter ${pct >= 90 ? "is-full" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={tx("Gallery storage")}><i style={{ width: pct + "%" }} /></span>
       </div>
       <p className="sub" style={{ fontSize: 14 }}>{tx("Photos and videos are kept exactly as you upload them, at full quality. Clients download the originals.")}</p>
-      {addons.length > 0 && (
+      {extra && (
         <ul className="addon-list">
-          {addons.map((a) => (
-            <li key={a.id}>
-              <span><b>{tx("+{gb} GB extra", { gb: a.gb })}</b> <span className="sub">{a.status === "cancelled" && a.ends_at ? tx("until {date}", { date: longDate(a.ends_at) }) : tx("{price} a month", { price: STORAGE_ADDON.price })}</span></span>
-              {a.status !== "cancelled" && <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => stop(a)}>{busy === a.id ? tx("One moment…") : tx("Remove")}</button>}
-            </li>
-          ))}
+          <li><span><b>{tx("+{gb} GB extra", { gb: extra.gb })}</b> <span className="sub">{tx("until {date}", { date: longDate(extra.ends_at) })}</span></span></li>
         </ul>
       )}
       {paid
-        ? <p><button type="button" className="btn btn-secondary" disabled={!!busy} onClick={buy}><Icon name="plus" />{busy === "buy" ? tx("One moment…") : tx("Add {gb} GB for {price} a month", { gb: STORAGE_ADDON.gb, price: STORAGE_ADDON.price })}</button></p>
+        ? <>
+            <p><button type="button" className="btn btn-secondary" disabled={!!busy} onClick={buy}><Icon name="plus" />
+              {busy === "confirming" ? tx("Confirming your payment…") : busy ? tx("One moment…")
+                : extra ? tx("Add another month: {price}", { price }) : tx("Add {gb} GB for {price} a month", { gb: offer.gb, price })}</button></p>
+            <p className="sub" style={{ fontSize: 13 }}>{tx("Paid one month at a time, nothing is charged automatically. If it runs out, nothing is deleted, but new uploads pause while you're over your space.")}</p>
+          </>
         : <p className="sub" style={{ fontSize: 14 }}>{plan.plan === "free" ? tx("Need more space? Pro has 100 GB and Studio has 1 TB.") : tx("Extra storage can be added once your trial becomes a paid plan.")}</p>}
     </section>
   );

@@ -49,37 +49,6 @@ export async function startTrial() {
 export const YEARLY_OFF = 5;
 export const yearlyPrice = (monthly) => { const v = Number(monthly) * 12 * (100 - YEARLY_OFF) / 100; return v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v * 100) / 100; };
 
-// Pay with Lemon Squeezy: opens their checkout (or the billing page if already subscribed)
-async function lemon(body) {
-  const { data, error } = await supabase.functions.invoke("lemon-checkout", { body });
-  if (error) {
-    let msg = error.message;
-    try { msg = (await error.context.json()).error || msg; } catch { /* keep message */ }
-    throw new Error(msg);
-  }
-  if (!data?.url) throw new Error(data?.error || "Couldn't open the payment page");
-  window.location.assign(data.url);
-}
-export const startCheckout = (plan, cycle = "month") => lemon({ action: "checkout", plan, cycle });
-export const openBilling = () => lemon({ action: "portal" });
-
-// Already subscribed: upgrade now, or downgrade at the next renewal
-async function call(body) {
-  const { data, error } = await supabase.functions.invoke("lemon-checkout", { body });
-  if (error) {
-    let msg = error.message;
-    try { msg = (await error.context.json()).error || msg; } catch { /* keep message */ }
-    throw new Error(msg);
-  }
-  if (data?.error) throw new Error(data.error);
-  return data;
-}
-export const changePlan = (plan) => call({ action: "change", plan });
-export const undoChange = () => call({ action: "undo" });
-// Extra storage: 250 GB for $5 a month (paid plans)
-export const buyStorage = () => lemon({ action: "addon" });
-export const stopStorage = (sub) => call({ action: "addon_cancel", sub });
-export const STORAGE_ADDON = { gb: 250, price: "$5" };
 export async function waitForPlan(key, tries = 8) {
   for (let i = 0; i < tries; i++) {
     const { data } = await supabase.rpc("my_plan").catch(() => ({}));
