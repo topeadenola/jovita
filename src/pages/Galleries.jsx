@@ -97,21 +97,23 @@ export default function Galleries() {
         <div className="gal">
           {list.map((g) => { const t = tone(g.id); const pc = g.status === "delivered" ? "p-success" : g.status === "proofing" ? "p-info" : "p-neutral"; return (
             <div className="galcard" key={g.id} onClick={(e) => { if (!e.target.closest("button")) setOpenGallery(g.id); }}>
-              {g.cover_path || firsts[g.id] ? <div className="galcover"><Thumb path={g.cover_path || firsts[g.id]} alt="" /></div>
-                : <div className="mosaic">{t.map((c, ix) => <i key={ix} style={{ background: c }} />)}</div>}
+              <div className="galmedia">
+                {g.cover_path || firsts[g.id] ? <div className="galcover"><Thumb path={g.cover_path || firsts[g.id]} alt="" /></div>
+                  : <div className="mosaic">{t.map((c, ix) => <i key={ix} style={{ background: c }} />)}</div>}
+                <button type="button" className="gal-del" onClick={() => setDel(g)} aria-label={tx("Delete {title}", { title: g.title })} title={tx("Delete gallery")}><Icon name="trash" /></button>
+              </div>
               <div className="body">
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><b className="galtitle">{g.settings?.password && <span title={tx("Password protected")} aria-label={tx("Password protected")}><Icon name="lock" /></span>}{g.title}</b><Pill c={pc}>{g.status === "delivered" ? tx("Published") : g.status === "proofing" ? tx("Proofing") : tx("Draft")}</Pill></div>
                 <p className="sub" style={{ fontSize: 13 }}>{g.client_id ? client(g.client_id).name : tx("No client")} · {g.photo_count}{" "}{tx("photos")}{g.expires_on ? tx(" · open until {fdate}", {
                     fdate: fdate(g.expires_on)
                   }) : ""}</p>
                 <p style={{ fontSize: 13, display: "flex", gap: 14 }}><span>♥ {g.favourites}{" "}{tx("favourites")}</span><span>↓ {g.downloads}</span></p>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <div className="gal-actions">
                   <button className="btn btn-secondary btn-sm" onClick={() => setOpenGallery(g.id)}><Icon name="edit" />{tx("Open")}</button>
                   {g.status !== "delivered" ? <button className="btn btn-primary btn-sm" onClick={() => deliver(g)}><Icon name="send" />{tx("Deliver")}</button>
                     : <button className="btn btn-secondary btn-sm" onClick={async () => { await update("galleries", g.id, { expires_on: addDays(30) }); toast(tx("Open until {fdate}", {
                     fdate: fdate(addDays(30))
                   })); }}>{tx("Extend 30 days")}</button>}
-                  <button className="btn btn-ghost btn-sm gal-del" onClick={() => setDel(g)} aria-label={tx("Delete {title}", { title: g.title })} title={tx("Delete gallery")}><Icon name="trash" /></button>
                 </div>
               </div>
             </div>
