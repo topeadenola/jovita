@@ -1876,5 +1876,6 @@
   "Thank-you and receipt for #{number} emailed to {first}": "Agradecimento e recibo da #{number} enviados a {first}",
   "Email {name} a thank-you with the receipt ({email})": "Enviar a {name} um agradecimento com o recibo ({email})",
   "{amount} recorded and a thank-you with the receipt emailed to {name}. {balance} still to pay.": "{amount} registado e agradecimento com recibo enviado a {name}. Faltam {balance}.",
-  "Send a thank-you and receipt": "Enviar agradecimento e recibo"
+  "Send a thank-you and receipt": "Enviar agradecimento e recibo",
+  "Cookie settings": "Definições de cookies"
 }

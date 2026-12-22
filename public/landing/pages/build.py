@@ -260,6 +260,7 @@ PRIV = [
 <li>We use your selfie and face template only to find your photos at that event. We never sell them, share them for any other reason or use them to identify you anywhere else.</li>
 <li>We delete your selfie and face template as soon as your link is sent, and always within 24 hours.</li>
 <li>Face data taken from the event photos is deleted when the photographer closes the event, and no later than 3 days after the event, so guests have time to get their photos.</li>
+<li><b>People in event photos who don't use Event Drop.</b> To match a guest's selfie, Event Drop reads the faces in the photos uploaded to that event, including people who never use Event Drop. Each photo's face readings are only compared with selfies from guests who said yes at that event, then deleted straight away, within seconds, and always within 3 days. They are never used to identify you, never linked to your name, and never kept: the only thing saved is which photos contain guests who said yes. If you'd rather your photos weren't checked at all, tell the photographer at the event, or email us at <a href="mailto:hello@getjovita.com">hello@getjovita.com</a>.</li>
 <li>We send your link by email, using Resend (with Brevo as a backup). If you choose WhatsApp, the photographer sends the link to you from their own WhatsApp.</li>
 <li>The photographer or event organiser decides to use Event Drop. We handle the data for them.</li>
 <li>You can withdraw your consent at any time by emailing <a href="mailto:hello@getjovita.com">hello@getjovita.com</a>, and we'll delete anything still held.</li></ul>
@@ -285,6 +286,7 @@ PRIV = [
  ("share", "Who we share it with", """<p>We use a small number of trusted providers to run Jovita. They only process information to provide their service to us:</p>
 <ul><li><b>Supabase</b> for our database, sign-in and file storage (hosted in London, United Kingdom).</li>
 <li><b>Cloudflare</b> to host and protect our website and app, and to count visits to our website without cookies.</li>
+<li><b>Google</b> (Google Analytics): which Spotlight articles are read, only if you agree to analytics cookies on Spotlight.</li>
 <li><b>Brevo</b> and <b>Resend</b> to send emails.</li>
 <li><b>Anthropic</b> to power Ask Jovita.</li>
 <li><b>Google</b>, only if you connect Google Calendar.</li>
@@ -303,7 +305,7 @@ PRIV = [
 <p>Where we rely on your consent, you can withdraw it at any time: for Event Drop, email <a href="mailto:hello@getjovita.com">hello@getjovita.com</a> and we'll delete anything still held; for Google Calendar, disconnect it in Settings › Connections. Withdrawing doesn't affect what was done before.</p>
 <p>You can also complain to your local data protection authority, for example the ICO in the UK or the NDPC in Nigeria. If you're in the EU, you can complain to the data protection authority in the country where you live.</p>"""),
  ("security", "Security", """<p>Information is encrypted in transit and at rest. Each studio can only see its own data, enforced in the database itself. Secret keys are stored encrypted and are never shown in the app. No system is perfectly secure, but we work hard to protect your information and will tell you promptly if a breach affects you.</p>"""),
- ("cookies", "Cookies and local storage", """<p>We use only what's needed to run Jovita: keeping you signed in and remembering your language and display settings. We don't use advertising cookies. To see how many people visit our website, we use Cloudflare Web Analytics, which doesn't use cookies, doesn't track you across sites and doesn't identify you.</p>"""),
+ ("cookies", "Cookies and local storage", """<p>We use only what's needed to run Jovita: keeping you signed in and remembering your language and display settings. We don't use advertising cookies. To see how many people visit our website, we use Cloudflare Web Analytics, which doesn't use cookies, doesn't track you across sites and doesn't identify you. On Spotlight, our articles and stories at app.getjovita.com/spotlight, we also use Google Analytics, which uses cookies, to see which articles people read most. It only runs on Spotlight, only if you say yes on the cookie banner there, and never on the pages photographers share with their clients and guests, or inside a studio's Jovita. You can change your choice at any time with the Cookie settings link at the bottom of Spotlight.</p>"""),
  ("children", "Children", """<p>Jovita is for adults running a business. Creatives may add information about children they photograph (for example, at a family session), with a parent or guardian's permission. We don't knowingly let children create accounts.</p>"""),
  ("international", "International transfers", """<p>Our main servers are in the United Kingdom. Some providers may process information in other countries. When they do, we use safeguards such as standard contractual clauses.</p>"""),
  ("changes", "Changes to this policy", """<p>If we make important changes, we'll tell you by email or in the app before they take effect. The date at the top shows when this policy last changed.</p>"""),
@@ -313,7 +315,7 @@ priv_body = f"""
 <p class="eyebrow">Privacy</p>
 <h1>Privacy policy</h1>
 <p class="lead">Plain words on what we collect, why, and how you stay in control.</p>
-<p class="meta">Last updated 21 December 2026</p>
+<p class="meta">Last updated 22 December 2026</p>
 </div></section>
 <div class="wrap layout">
 {toc([(i, t) for i, t, _ in PRIV])}

@@ -1881,5 +1881,6 @@
   "Thank-you and receipt for #{number} emailed to {first}": "Shukrani na risiti ya #{number} zimetumwa kwa {first}",
   "Email {name} a thank-you with the receipt ({email})": "Mtumie {name} shukrani pamoja na risiti ({email})",
   "{amount} recorded and a thank-you with the receipt emailed to {name}. {balance} still to pay.": "{amount} imerekodiwa na shukrani pamoja na risiti zimetumwa kwa {name}. Bado {balance} kulipwa.",
-  "Send a thank-you and receipt": "Tuma shukrani na risiti"
+  "Send a thank-you and receipt": "Tuma shukrani na risiti",
+  "Cookie settings": "Mipangilio ya vidakuzi"
 }

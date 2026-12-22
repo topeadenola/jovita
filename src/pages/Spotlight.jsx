@@ -3,6 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../supabase";
+import CookieLink from "../components/CookieLink";
+// Google Analytics on Spotlight only (after the reader accepts cookies): the banner script, added once.
+// Links that leave Spotlight (sign up, back to the studio) are full page loads, so Google never follows a reader out.
+const useReaderStats = () => useEffect(() => {
+  if (document.querySelector('script[src="/cookies.js"]')) return;
+  const sc = document.createElement("script");
+  sc.src = "/cookies.js"; sc.defer = true;
+  document.head.appendChild(sc);
+}, []);
 import { Mark } from "../components/Icon";
 import Icon from "../components/Icon";
 import { LangSwitch } from "../components/Lang";
@@ -31,8 +40,8 @@ function Bar() {
       <Link to="/spotlight" className="sp-brand"><Mark dot="#261433" /><b>{tx("jovita")}</b><span>{tx("Spotlight")}</span></Link>
       <span className="spacer" />
       <LangSwitch compact />
-      {session ? <Link className="btn btn-secondary btn-sm" to="/"><Icon name="arrow" className="ic flip" />{tx("Back to my studio")}</Link>
-        : <><a className="btn btn-ghost btn-sm sp-home" href={HOME}><Icon name="arrow" className="ic flip" />{tx("Jovita home")}</a><Link className="btn btn-joy btn-sm" to="/signup">{tx("Try Jovita free")}</Link></>}
+      {session ? <a className="btn btn-secondary btn-sm" href="/"><Icon name="arrow" className="ic flip" />{tx("Back to my studio")}</a>
+        : <><a className="btn btn-ghost btn-sm sp-home" href={HOME}><Icon name="arrow" className="ic flip" />{tx("Jovita home")}</a><a className="btn btn-joy btn-sm" href="/signup">{tx("Try Jovita free")}</a></>}
     </header>
   );
 }
@@ -64,6 +73,7 @@ export function SpotlightList() {  useEffect(() => {
   document.title = "Photography Business Tips & Creative Stories | Jovita Spotlight"; const m = document.querySelector('meta[name="description"]'); if (m) m.setAttribute("content", "Tips on pricing, clients and gear for photographers and creatives, plus featured projects from Africa, the UK and the USA."); }, []);
   const posts = usePosts();
   useEffect(() => { document.title = tx("Spotlight · Jovita"); }, []);
+  useReaderStats();
   const [kind, setKind] = useState("all");
   // One grid: this week's creative first, then newest first. The tag on each card says what it is.
   const week = posts?.find((p) => p.kind === "Creative_of_week");
@@ -103,7 +113,8 @@ function Foot() {
   return (
     <footer className="sp-foot">
       <span><Mark dot="#FBF8FF" /> {tx("Spotlight is made by the Jovita team.")}</span>
-      <Link to="/signup">{tx("Run your creative business with Jovita")} <Icon name="arrow" /></Link>
+      <a href="/signup">{tx("Run your creative business with Jovita")} <Icon name="arrow" /></a>
+      <CookieLink />
     </footer>
   );
 }
@@ -161,6 +172,7 @@ export function SpotlightPost() {
     supabase.from("spotlights").select("*").eq("slug", slug).eq("published", true).maybeSingle().then(({ data }) => setP(data || null)).catch(() => setP(null));
   }, [slug]);
   useEffect(() => { if (p) document.title = `${p.title} · ${tx("Spotlight")}`; }, [p]);
+  useReaderStats();
   const photos = useMemo(() => (Array.isArray(p?.photos) ? p.photos : []), [p]);
   useEffect(() => {
     if (open < 0) return;
