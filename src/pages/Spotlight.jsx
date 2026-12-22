@@ -72,7 +72,6 @@ export function usePosts() {
 export function SpotlightList() {  useEffect(() => {
   document.title = "Photography Business Tips & Creative Stories | Jovita Spotlight"; const m = document.querySelector('meta[name="description"]'); if (m) m.setAttribute("content", "Tips on pricing, clients and gear for photographers and creatives, plus featured projects from Africa, the UK and the USA."); }, []);
   const posts = usePosts();
-  useEffect(() => { document.title = tx("Spotlight · Jovita"); }, []);
   useReaderStats();
   const [kind, setKind] = useState("all");
   // One grid: this week's creative first, then newest first. The tag on each card says what it is.
