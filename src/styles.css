@@ -4,7 +4,7 @@
 /* Layout: plum sidebar + paper workspace; on phones the sidebar becomes a top bar with a scrolling nav. Tokens follow the Jovita design system. */
 :root{
   --marigold:#FFB320; --marigold-text:#8F5A00; --on-marigold:#261433;
-  --plum:#261433; --plum-card:#2B2B30; --side:#FFFFFF; --side-ink:#16161A; --side-muted:#5C5C63; --side-hover:#F2F2F3; --side-active:#E8E8EA; --side-active-ink:#16161A; --soft-card:#EFEFF1; --avatar:#E8E8EA;
+  --plum:#261433; --plum-card:#2B2B30; --side:#FFFFFF; --side-ink:#16161A; --side-muted:#5C5C63; --side-hover:#F2F2F3; --side-active:#E8E8EA; --side-active-ink:#16161A; --soft-card:#F3EDFB; --soft-card-hover:#E9DDFB; --avatar:#E8E8EA;
   --lilac:#E9DDFB; --paper:#FFFFFF; --surface:#FFFFFF; --sunken:#F4F4F5;
   --ink:#16161A; --muted:#5C5C63; --line:#E4DCEE; --line-strong:#8C7F99;
   --action:#261433; --action-hover:#3D2552; --on-action:#FFFFFF; --focus:#7A4FD6;
@@ -21,7 +21,7 @@
 /* Dark mode: same brand, night paper. Chosen in Settings → Appearance or with the moon button. */
 :root[data-theme="dark"]{
   --marigold-text:#FFC857; --plum-card:#4B2E66;
-  --soft-card:#2A2035; --avatar:#2E2E33; --side:#120C18; --side-ink:#F4F4F5; --side-muted:#B4B4BA; --side-hover:#21182B; --side-active:#FFB320; --side-active-ink:#261433;
+  --soft-card:#2A2035; --soft-card-hover:#3B2B52; --avatar:#2E2E33; --side:#120C18; --side-ink:#F4F4F5; --side-muted:#B4B4BA; --side-hover:#21182B; --side-active:#FFB320; --side-active-ink:#261433;
   --lilac:#3B2B52; --paper:#17101F; --surface:#21182B; --sunken:#2A2035;
   --ink:#F4F4F5; --muted:#B4B4BA; --line:#3A2E46; --line-strong:#7D6F8C;
   --action:#FFB320; --action-hover:#FFC44D; --on-action:#261433; --focus:#B79BFF;
@@ -52,7 +52,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav a,.nav button{text-decoration:none;display:flex;align-items:center;gap:12px;padding:10px 12px;border:0;background:transparent;color:var(--side-ink);border-radius:999px;cursor:pointer;font-weight:500;text-align:left;min-height:42px}
 .nav a:hover,.nav button:hover{background:var(--side-hover)}
-.nav a[aria-current="page"],.nav button[aria-current="page"]{background:var(--side-active);color:var(--side-active-ink);font-weight:700}
+.nav a[aria-current="page"],.nav button[aria-current="page"]{background:var(--side-active);color:var(--side-active-ink);font-weight:500}
 .nav .badge{margin-left:auto;background:var(--marigold);color:var(--on-marigold);font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px}
 .nav a[aria-current="page"] .badge,.nav button[aria-current="page"] .badge{background:var(--on-marigold);color:var(--marigold)}
 .side-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
@@ -104,7 +104,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 @media (max-width:1100px){.split{grid-template-columns:minmax(0,1fr)}}
 
 .stat .label{font-size:13px;font-weight:600;color:var(--muted)}
-.stat .val{font-family:var(--font-display);font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.01em;margin-top:6px}
+.stat .val{font-family:var(--font-display);font-size:28px;line-height:34px;font-weight:800;letter-spacing:-.01em;margin-top:6px}
 .stat .note{font-size:12px;color:var(--muted);margin-top:2px}
 /* Stat cards: all plain like their neighbours; on hover they turn light grey and lift a little */
 .stat.hero{color:var(--ink)}
@@ -113,8 +113,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .stat.soft{background:var(--soft-card);border-color:var(--soft-card)}
 .card.stat{background:var(--soft-card);border-color:var(--soft-card)}
 .stat{transition:background .18s ease,border-color .18s ease,transform .18s ease,box-shadow .18s ease}
-.stat:hover{background:var(--side-active,#E8E8EA);border-color:var(--side-active,#E8E8EA);transform:translateY(-3px);box-shadow:0 10px 24px rgba(22,22,26,.08)}
-.stat.soft:hover{background:var(--side-active,#E8E8EA);border-color:var(--side-active,#E8E8EA)}
+.stat:hover{background:var(--soft-card-hover);border-color:var(--soft-card-hover);transform:translateY(-3px);box-shadow:0 10px 24px rgba(22,22,26,.08)}
+.stat.soft:hover{background:var(--soft-card-hover);border-color:var(--soft-card-hover)}
 .stat:active{transform:translateY(-1px) scale(.99)}
 @media (prefers-reduced-motion:reduce){.stat,.stat:hover,.stat:active{transition:none;transform:none}}
 
