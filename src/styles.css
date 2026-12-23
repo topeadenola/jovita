@@ -103,9 +103,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px}
 @media (max-width:1100px){.split{grid-template-columns:minmax(0,1fr)}}
 
-.stat .label{font-size:13px;font-weight:600;color:var(--muted)}
+.stat .label{font-size:17px;font-weight:600;color:var(--muted)}
 .stat .val{font-family:var(--font-display);font-size:28px;line-height:34px;font-weight:800;letter-spacing:-.01em;margin-top:6px}
-.stat .note{font-size:12px;color:var(--muted);margin-top:2px}
+.stat .note{font-size:16px;color:var(--muted);margin-top:2px}
 /* Stat cards: all plain like their neighbours; on hover they turn light grey and lift a little */
 .stat.hero{color:var(--ink)}
 .stat.hero .label,.stat.hero .note{color:var(--muted)}
