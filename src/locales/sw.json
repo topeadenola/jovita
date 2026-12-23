@@ -1882,5 +1882,9 @@
   "Email {name} a thank-you with the receipt ({email})": "Mtumie {name} shukrani pamoja na risiti ({email})",
   "{amount} recorded and a thank-you with the receipt emailed to {name}. {balance} still to pay.": "{amount} imerekodiwa na shukrani pamoja na risiti zimetumwa kwa {name}. Bado {balance} kulipwa.",
   "Send a thank-you and receipt": "Tuma shukrani na risiti",
-  "Cookie settings": "Mipangilio ya vidakuzi"
+  "Cookie settings": "Mipangilio ya vidakuzi",
+  "Password copied": "Nenosiri limenakiliwa",
+  "Copy this password": "Nakili nenosiri hili",
+  "Copy password": "Nakili nenosiri",
+  "Visitors need this to open the gallery. Share it with the link if you send it yourself.": "Wageni wanahitaji hili kufungua matunzio. Lishiriki pamoja na kiungo ukikituma mwenyewe."
 }

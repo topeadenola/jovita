@@ -556,6 +556,9 @@ export default function GalleryEditor({ id, onClose }) {
       if (sent) toast(txn(sent, "Sent to {n} person", "Sent to {n} people"), true);
     } catch (e) { setSending((x) => x && { ...x, busy: false, results: list.map((t) => ({ to: t, ok: false, reason: e.message })) }); }
   }
+  const copyPw = async (pw) => {
+    try { await navigator.clipboard.writeText(pw); toast(tx("Password copied"), true); } catch { window.prompt(tx("Copy this password"), pw); }
+  };
   const copyLink = async () => {
     if (!published) await publish(true);
     const link = publicGalleryLink(g);
@@ -851,7 +854,7 @@ export default function GalleryEditor({ id, onClose }) {
               {tab === "settings" && sub.settings === "privacy" && (
                 <><h2 className="h-m">{tx("Privacy")}</h2>
                   <div className="field"><label htmlFor="ge-pw">{tx("Gallery password")}</label>
-                    <div className="ge-slug"><input id="ge-pw" value={d.settings.password} onChange={(e) => setS("password", e.target.value)} placeholder={tx("Add a password")} /><button type="button" className="btn btn-ghost btn-sm" onClick={() => setS("password", Math.random().toString(36).slice(2, 8))}>{tx("Generate")}</button></div>
+                    <div className="ge-slug"><input id="ge-pw" value={d.settings.password} onChange={(e) => setS("password", e.target.value)} placeholder={tx("Add a password")} />{String(d.settings.password || "").trim() && <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyPw(String(d.settings.password).trim())} aria-label={tx("Copy password")}><Icon name="copy" />{tx("Copy")}</button>}<button type="button" className="btn btn-ghost btn-sm" onClick={() => setS("password", Math.random().toString(36).slice(2, 8))}>{tx("Generate")}</button></div>
                     <span className="help">{tx("Visitors need this password to see the gallery.")}</span></div>
                   <div className="switch"><div><b>{tx("Show on your homepage")}</b><span>{tx("List this gallery on your public portfolio page.")}</span></div><Toggle on={d.settings.show_home} label={tx("Show on homepage")} onChange={(v) => setS("show_home", v)} /></div>
                   <div className="switch"><div><b>{tx("Client-only sets")}</b><span>{tx("Your client can see private sets and hide photos from guests.")}</span></div><Toggle on={d.settings.exclusive} label={tx("Client-only sets")} onChange={(v) => setS("exclusive", v)} /></div>
@@ -1182,6 +1185,9 @@ export default function GalleryEditor({ id, onClose }) {
                   {shown.length > 1 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { const all = shown.every((cl) => picked.has(cl.email.toLowerCase())); if (all) setSending((x) => ({ ...x, to: x.to.filter((t) => !shown.some((cl) => cl.email.toLowerCase() === t.email)) })); else addTo(shown.map((cl) => ({ email: cl.email.toLowerCase(), name: cl.name, cid: cl.id }))); }}>{shown.every((cl) => picked.has(cl.email.toLowerCase())) ? tx("Untick these") : tx("Tick all {n}", { n: shown.length })}</button>}</div>
                 <div className="gs-list">{shown.length ? shown.map((cl) => <label key={cl.id} className="gs-row"><input type="checkbox" checked={picked.has(cl.email.toLowerCase())} onChange={() => toggle(cl)} /><span><b>{cl.name}</b><small>{cl.email}</small></span></label>) : <p className="sub" style={{ fontSize: 13, padding: 10 }}>{tx("No contact matches.")}</p>}</div>
               </div></div>}
+            {String(d.settings?.password || "").trim() && <div className="field"><label>{tx("Gallery password")}</label>
+              <div className="gs-pw"><b>{String(d.settings.password).trim()}</b><button type="button" className="btn btn-ghost btn-sm" onClick={() => copyPw(String(d.settings.password).trim())}><Icon name="copy" />{tx("Copy")}</button></div>
+              <span className="help">{tx("Visitors need this to open the gallery. Share it with the link if you send it yourself.")}</span></div>}
             {newOnes > 0 && <label className="check"><input type="checkbox" checked={sending.save} onChange={(e) => setSending({ ...sending, save: e.target.checked })} />{txn(newOnes, "Save the {n} new person to my clients", "Save the {n} new people to my clients")}</label>}
             <div className="field"><label>{tx("What can they do?")}</label>
               <div className="seg" role="group" aria-label={tx("What can they do?")}>

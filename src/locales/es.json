@@ -1880,5 +1880,9 @@
   "Email {name} a thank-you with the receipt ({email})": "Enviar a {name} un agradecimiento con el recibo ({email})",
   "{amount} recorded and a thank-you with the receipt emailed to {name}. {balance} still to pay.": "{amount} registrado y agradecimiento con recibo enviado a {name}. Quedan {balance} por pagar.",
   "Send a thank-you and receipt": "Enviar agradecimiento y recibo",
-  "Cookie settings": "Configuración de cookies"
+  "Cookie settings": "Configuración de cookies",
+  "Password copied": "Contraseña copiada",
+  "Copy this password": "Copia esta contraseña",
+  "Copy password": "Copiar contraseña",
+  "Visitors need this to open the gallery. Share it with the link if you send it yourself.": "Los visitantes la necesitan para abrir la galería. Compártela con el enlace si lo envías tú."
 }
