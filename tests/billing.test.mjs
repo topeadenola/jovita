@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import {
-  afterCredit, baseNgn, bonusDays, convert, creditFor, freshEnough, isPaid, kindOf, newReference, offerNgn, parseSignature,
+  afterCredit, baseNgn, bonusDays, convert, creditFor, foundingNgn, freshEnough, isPaid, kindOf, newReference, offerNgn, parseSignature,
   priceIn, reminderStage, roundUp, sameHex, signedText,
 } from "../supabase/functions/_shared/billing.ts";
 
@@ -118,4 +118,12 @@ test("our payment references are unique, short and recognisable", () => {
   assert.match(a, /^JV-4F3C2A10-SY-[0-9A-Z]+$/);
   assert.ok(a.length <= 128, "Bachs allows up to 128 characters");
   assert.notEqual(a, newReference("4f3c2a10-1111-2222-3333-444455556666", "studio", "year", 1797600000001));
+});
+
+test("founding members pay ₦10,000 for Pro monthly only, and never more than the normal price", () => {
+  assert.equal(foundingNgn(15000, "10000.00", "pro", "month"), 10000);
+  assert.equal(foundingNgn(171000, 10000, "pro", "year"), 171000);
+  assert.equal(foundingNgn(30000, 10000, "studio", "month"), 30000);
+  assert.equal(foundingNgn(15000, null, "pro", "month"), 15000);
+  assert.equal(foundingNgn(9000, 10000, "pro", "month"), 9000);
 });

@@ -51,6 +51,10 @@ export function baseNgn(p: Pricing, plan: string, cycle: string, withOffer = fal
   return off ? offerNgn(v, off.percent_off) : v;
 }
 
+// A founding member pays their own price for Pro, paid monthly. Everything else is the normal price. Never more than normal.
+export const foundingNgn = (normal: number | null, founding: unknown, plan: string, cycle: string) =>
+  normal && plan === "pro" && cycle === "month" && Number(founding) > 0 ? Math.min(normal, Number(founding)) : normal;
+
 // What the pricing page shows: the plan's price in the chosen currency (null if that rate isn't saved yet)
 export function priceIn(p: Pricing, plan: string, cycle: string, cur: string, withOffer = false) {
   const ngn = baseNgn(p, plan, cycle, withOffer);

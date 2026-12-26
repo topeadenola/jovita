@@ -17,7 +17,7 @@
 // Secrets: BACHS_SECRET_KEY (sk_sandbox_… for test mode, sk_live_… for live). Provided: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY.
 
 import { APP_URL, BachsError, bachs, confirmCheckout, db, rpc } from "../_shared/bachs.ts";
-import { type Pricing, afterCredit, baseNgn, bonusDays, convert, creditFor, kindOf, newReference } from "../_shared/billing.ts";
+import { type Pricing, afterCredit, baseNgn, bonusDays, convert, creditFor, foundingNgn, kindOf, newReference } from "../_shared/billing.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -41,7 +41,8 @@ async function work(s: Studio, b: Record<string, unknown>) {
   if (kind === "downgrade" && s.plan_next === plan) kind = "renewal"; // paying for the smaller plan they already switched to
   if (kind === "downgrade") throw new Error("A smaller plan starts at your next payment. Use \"Switch plan\" instead.");
   if (kind === "renewal" && s.plan_autorenew && s.bachs_subscription_id) throw new Error("Your plan already renews automatically.");
-  const priceNgn = baseNgn(pricing, plan, cycle, kind !== "renewal");
+  const founding = plan === "pro" && cycle === "month" ? await rpc("founding_price", { p_studio: s.id }).catch(() => null) : null; // null before update 52
+  const priceNgn = foundingNgn(baseNgn(pricing, plan, cycle, kind !== "renewal"), founding, plan, cycle);
   if (!priceNgn) throw new Error("That plan has no price yet.");
 
   // Upgrades: the unused part of what they paid for the current period

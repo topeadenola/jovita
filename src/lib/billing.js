@@ -1,7 +1,7 @@
 // Paying Jovita for Pro or Studio with Bachs (update 45). The price maths is shared with the server functions and the
 // tests (supabase/functions/_shared/billing.ts), so the app always shows what the server will charge.
 import { supabase } from "../supabase";
-export { DISPLAY_CURRENCIES, baseNgn, convert, priceIn, roundUp } from "../../supabase/functions/_shared/billing.ts";
+export { DISPLAY_CURRENCIES, baseNgn, convert, foundingNgn, priceIn, roundUp } from "../../supabase/functions/_shared/billing.ts";
 
 // Naira prices, today's saved rates, the buffer, offers, and whether USD can be paid (null when offline / before update 45)
 export async function loadPricing() {
@@ -10,6 +10,17 @@ export async function loadPricing() {
     if (!error && data?.base?.length) return data;
   } catch { /* offline */ }
   return null;
+}
+
+// Founding members (update 52): { price, paid } for this studio, or null. The code is checked by the database.
+export async function loadFounding() {
+  try { const { data, error } = await supabase.rpc("my_founding"); if (!error && Number(data?.price) > 0) return data; } catch { /* offline */ }
+  return null;
+}
+export async function claimFounding(code) {
+  const { data, error } = await supabase.rpc("claim_founding", { p_code: code });
+  if (error) throw error;
+  return data || { ok: false, reason: "wrong" };
 }
 
 // Run the payment function in London, next to Jovita's database. Left to choose, it can start far away (Mumbai, the US)

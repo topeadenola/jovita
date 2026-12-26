@@ -11,7 +11,7 @@
 // Deploy with verify_jwt off (pg_cron calls it): supabase functions deploy billing-daily --no-verify-jwt
 
 import { APP_URL, PLAN_NAME, bachs, bachsMode, db, emailShell, fmtDate, fmtMoney, ownerEmail, para, rpc, sendMail } from "../_shared/bachs.ts";
-import { type Pricing, baseNgn, reminderStage } from "../_shared/billing.ts";
+import { type Pricing, baseNgn, foundingNgn, reminderStage } from "../_shared/billing.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
@@ -107,8 +107,9 @@ Deno.serve(async () => {
     if (!to) continue;
     const next = s.plan_next && s.plan_next !== "free" ? s.plan_next : s.plan;
     const cycle = s.plan_cycle || "month";
+    const founding = next === "pro" && cycle === "month" ? await rpc("founding_price", { p_studio: s.id }).catch(() => null) : null;
     const m = reminderEmail({ first: String(s.owner_first_name || "there").split(" ")[0], plan: s.plan, next, cycle, stage, until: s.plan_until,
-      graceEnd: new Date(new Date(s.plan_until).getTime() + grace * 864e5), price: Number(baseNgn(pricing, next, cycle, false) || 0) });
+      graceEnd: new Date(new Date(s.plan_until).getTime() + grace * 864e5), price: Number(foundingNgn(baseNgn(pricing, next, cycle, false), founding, next, cycle) || 0) });
     try { await sendMail(to, s.owner_first_name, m.subject, m.html); sent++; } catch (e) { console.error("billing reminder", s.id, String((e as Error).message)); }
   }
   return json({ ok: true, ...out, checked: studios.length, sent, ended });

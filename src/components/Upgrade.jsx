@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useData } from "../lib/data";
 import { PLANS, TRIAL_DAYS, YEARLY_OFF, daysLeft, rank, requestUpgrade, startTrial, waitForPaidPlan } from "../lib/plan";
-import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, confirmPayment, confirmUntilPaid, convert, fmtPrice, loadPayments, loadPricing, payForPlan, payForStorage, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
+import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, claimFounding, confirmPayment, confirmUntilPaid, convert, fmtPrice, foundingNgn, loadFounding, loadPayments, loadPricing, payForPlan, payForStorage, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
 import { money } from "../lib/format";
 import { locale, tx, txn } from "../lib/i18n";
 import { supabase } from "../supabase";
@@ -45,7 +45,10 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
   const [pay, setPay] = useState("NGN"); // the currency Bachs charges
   const [auto, setAuto] = useState(false); // USD only: renew automatically
   const [quote, setQuote] = useState(null); // { amount, currency, credit, bonus_days, kind } from the server, or { error }
-  useEffect(() => { loadPricing().then(setPricing); }, []);
+  const [founding, setFounding] = useState(null); // { price } once they've used the founding member code
+  const [code, setCode] = useState(null); // null: closed; text: the box is open
+  const [codeErr, setCodeErr] = useState("");
+  useEffect(() => { loadPricing().then(setPricing); loadFounding().then(setFounding); }, []);
   useEffect(() => { if (ask?.plan) { setPick(ask.plan); if (ask.cycle) setCycle(ask.cycle); } }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const trial = plan.status === "trialing";
   const canTrial = plan.plan === "free" && !plan.trial_used;
@@ -60,6 +63,10 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
     const offer = (pricing.offers || []).find((o) => o.plan === key);
     const v = priceIn(pricing, key, cyc, show, !!offer);
     if (!v) return null;
+    if (founding && key === "pro" && cyc === "month") {
+      const mine = foundingNgn(baseNgn(pricing, key, cyc, !!offer), founding.price, key, cyc);
+      return { value: convert(mine, show, pricing.rates, pricing.buffer_pct), currency: show, founding: true, full: priceIn(pricing, key, cyc, show, false) };
+    }
     return { value: v, currency: show, offer, full: priceIn(pricing, key, cyc, show, false) };
   };
 
@@ -70,7 +77,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
     // Not on a paid plan yet: the price is just the plan's price (same maths as the server), so show it straight away.
     // Only paid plans need the server, to work out the credit for unused days.
     if (!subscribed && pricing) {
-      const ngn = baseNgn(pricing, pick, cycle, true);
+      const ngn = foundingNgn(baseNgn(pricing, pick, cycle, true), founding?.price, pick, cycle);
       const usd = pay === "USD" ? convert(ngn, "USD", pricing.rates, pricing.buffer_pct) : null;
       setQuote(pay === "USD" && !usd ? { error: tx("Today's dollar rate isn't saved yet. Please pay in naira.") }
         : { amount: pay === "USD" ? usd : ngn, currency: pay, credit: 0, bonus_days: 0, kind: "new", usd_enabled: !!pricing.usd_enabled });
@@ -80,7 +87,24 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
     setQuote(null);
     quotePlan(pick, cycle, pay, pay === "USD" && auto).then((q) => live && setQuote(q)).catch((e) => live && setQuote({ error: e.message }));
     return () => { live = false; };
-  }, [pick, cycle, pay, auto, pickIsPay, subscribed, pricing]);
+  }, [pick, cycle, pay, auto, pickIsPay, subscribed, pricing, founding]);
+
+  const WHY = {
+    wrong: tx("That code isn't right. Check the spelling and try again."),
+    full: tx("All the founding places are taken."),
+    ended: tx("Your founding price ended when your plan did."),
+  };
+  const applyCode = async (e) => {
+    e.preventDefault();
+    if (!String(code || "").trim()) return;
+    setBusy("code"); setCodeErr("");
+    try {
+      const r = await claimFounding(code);
+      if (r.ok) { setFounding({ price: r.price }); setCode(null); setCycle("month"); }
+      else setCodeErr(WHY[r.reason] || WHY.wrong);
+    } catch { setCodeErr(tx("We couldn't check that code. Please try again.")); }
+    setBusy("");
+  };
 
   const tryFree = async () => {
     setBusy("trial");
@@ -167,6 +191,15 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
             {quote?.error && <small className="err">{quote.error}</small>}
           </div>
         )}
+        {pickIsPay && pick === "pro" && (founding
+          ? <p className="pcf-found"><Icon name="star" />{cycle === "month" ? tx("Founding member price. It's yours for as long as you keep your plan.") : tx("The founding member price is for paying monthly.")}</p>
+          : code === null
+            ? <button type="button" className="btn btn-ghost btn-sm pcf-code-open" onClick={() => setCode("")}>{tx("Have a code?")}</button>
+            : <form className="pcf-code" onSubmit={applyCode}>
+                <label className="field"><span>{tx("Your code")}</span><input className="input" value={code} autoFocus autoComplete="off" maxLength={40} aria-invalid={!!codeErr} aria-describedby={codeErr ? "pcf-code-err" : undefined} onChange={(e) => { setCode(e.target.value); setCodeErr(""); }} /></label>
+                <button className="btn btn-secondary" disabled={busy === "code" || !code.trim()}>{busy === "code" ? tx("Checking…") : tx("Use code")}</button>
+                {codeErr && <small id="pcf-code-err" className="err" role="alert">{codeErr}</small>}
+              </form>)}
         <ul className="pcf-points">
           {pick === "free" ? <>
             {subscribed && <li><Icon name="check" />{tx("You keep {plan} until {date}. After that, you won't be charged again.", { plan: tx(NAME[plan.plan]), date: renewDate })}</li>}
@@ -216,6 +249,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
             </div>
             <p className="pc-price">{!pricing ? <b>&nbsp;</b> : !a ? <><b>{fmtPrice(0, show)}</b><span>{tx("/ month")}</span></> : <><b>{fmtPrice(a.value, a.currency)}</b><span>{cycle === "year" ? tx("/ year") : tx("/ month")}</span></>}</p>
             {cycle === "year" && a && fullYear > 0 && <p className="pc-year sub">{tx("Like paying {m} a month. You save {s}.", { m: fmtPrice(monthlyOfYear, show), s: fmtPrice(Math.max(0, fullYear * 12 - a.value), show) })}</p>}
+            {a?.founding && <p className="pc-offer"><b><Icon name="star" />{tx("Founding member")} <s>{fmtPrice(a.full, show)}</s></b><span>{tx("Yours for as long as you keep your plan.")}</span></p>}
             {a?.offer && cycle === "month" && !current && !down && <OfferNote offer={a.offer} full={fmtPrice(a.full, show)} />}
             <p className="sub">{tx(p.line)}</p>
             <ul>{p.features.map((f) => <li key={f}><Icon name="check" />{tx(f)}</li>)}</ul>
