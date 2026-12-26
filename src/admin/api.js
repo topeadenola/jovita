@@ -58,6 +58,15 @@ export const api = {
     }
     return rows;
   },
+  async newsletters() { return must(await supabase.rpc("admin_newsletters")); },
+  async newsletterAudiences() { return must(await supabase.rpc("admin_newsletter_audiences")); },
+  async newsletterPeople(id) { return must(await supabase.from("newsletter_people").select("id, email, first_name, status, sent_at, opened_at, opens, clicked_at, clicks, last_link, unsubscribed_at").eq("newsletter_id", id).order("clicked_at", { ascending: false, nullsFirst: false }).order("opened_at", { ascending: false, nullsFirst: false }).order("email").limit(1000)); },
+  // action: test (to you only), send, more
+  async newsletter(body) {
+    const { data, error } = await supabase.functions.invoke("newsletter", { body });
+    if (error) { let m = ""; try { m = (await error.context.json()).error; } catch { /* no details */ } throw new Error(m || "Couldn't reach the email service. Please try again."); }
+    return data;
+  },
   async announcements() { return must(await supabase.from("announcements").select("*").order("created_at", { ascending: false })); },
   async saveAnnouncement(row) { return must(row.id ? await supabase.from("announcements").update(row).eq("id", row.id).select().single() : await supabase.from("announcements").insert(row).select().single()); },
   async deleteAnnouncement(id) { must(await supabase.from("announcements").delete().eq("id", id)); },

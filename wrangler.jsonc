@@ -1,7 +1,7 @@
 // The Jovita app on Cloudflare Workers.
 // Wrangler builds the app first (npm run build → dist/), then uploads dist/.
 // Unknown paths like /p/<token>, /g/<token> and /spotlight fall back to index.html, so the app's own router handles them.
-// Only /dl/* and /oauth/* run worker/app.js: /dl downloads gallery originals from R2 (bucket jovita-media) with their own
+// Only /dl/*, /oauth/* and /n/* run worker/app.js: /n counts newsletter opens and clicks and handles unsubscribes; /dl downloads gallery originals from R2 (bucket jovita-media) with their own
 // file names; /oauth/google passes Google's sign-in answer on to the google-calendar function.
 {
   "name": "jovita-app",
@@ -12,7 +12,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/dl/*", "/oauth/*"]
+    "run_worker_first": ["/dl/*", "/oauth/*", "/n/*"]
   },
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "jovita-media" }]
 }
