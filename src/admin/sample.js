@@ -30,7 +30,7 @@ export function sampleStudios(n = 1186) {
   return rows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
 }
 
-const PRICES = { NGN: { pro: 19500, studio: 39000 }, GBP: { pro: 15, studio: 32 }, USD: { pro: 19, studio: 39 }, EUR: { pro: 18, studio: 36 }, XOF: { pro: 11500, studio: 23000 } };
+const PRICES = { NGN: { pro: 15000, studio: 30000 }, GBP: { pro: 9, studio: 17 }, USD: { pro: 12, studio: 23 }, EUR: { pro: 11, studio: 19 }, XOF: { pro: 11500, studio: 23000 } };
 
 export function sampleOverview(days = 30) {
   const all = sampleStudios();

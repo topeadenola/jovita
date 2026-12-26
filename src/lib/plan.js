@@ -36,7 +36,7 @@ export async function loadPrices(currency) {
   out.offers = Object.fromEntries(offers.map((o) => [o.plan, o]));
   return out;
 }
-// 20% off ₦19,500 → ₦15,600 (rounded to a tidy number)
+// 20% off ₦15,000 → ₦12,000 (rounded to a tidy number)
 export const offerPrice = (amount, pct) => { const v = (Number(amount) * (100 - pct)) / 100; return v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v * 100) / 100; };
 
 export async function startTrial() {

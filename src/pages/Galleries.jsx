@@ -63,7 +63,7 @@ export default function Galleries() {
   const { galleries, client, update, remove } = useData();
   const { q, setOpenGallery } = useUi();
   const toast = useToast();
-  const [form, setForm] = useState(false);
+  const [form, setForm] = useState(() => new URLSearchParams(location.search).get("new") === "1");
   const [del, setDel] = useState(null); // gallery to delete
   const [busy, setBusy] = useState(false);
   const doDelete = async () => {

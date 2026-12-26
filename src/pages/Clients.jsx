@@ -155,7 +155,7 @@ export default function Clients() {
   const { q, open } = useUi();
   const [tab, setTab] = useState("all");
   const [sel, setSel] = useState(null);
-  const [imp, setImp] = useState(false);
+  const [imp, setImp] = useState(() => new URLSearchParams(location.search).get("import") === "1");
   const ql = q.toLowerCase();
   const list = clients.filter((c) => (tab === "all" || c.status === tab) && (!ql || clientMatches(c, ql)));
   const selected = clients.find((c) => c.id === sel);

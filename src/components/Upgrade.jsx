@@ -234,7 +234,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
   );
 }
 
-// "20% off · Launch offer — first 3 months, then ₦19,500. Ends 25 October."
+// "20% off · Launch offer — first 3 months, then ₦15,000. Ends 25 October."
 function OfferNote({ offer, full }) {
   return (
     <p className="pc-offer">

@@ -1884,5 +1884,15 @@
   "Password copied": "Contraseña copiada",
   "Copy this password": "Copia esta contraseña",
   "Copy password": "Copiar contraseña",
-  "Visitors need this to open the gallery. Share it with the link if you send it yourself.": "Los visitantes la necesitan para abrir la galería. Compártela con el enlace si lo envías tú."
+  "Visitors need this to open the gallery. Share it with the link if you send it yourself.": "Los visitantes la necesitan para abrir la galería. Compártela con el enlace si lo envías tú.",
+  "Add your clients": "Añade tus clientes",
+  "Import a list from Excel or CSV, or add one by hand.": "Importa una lista de Excel o CSV, o añade uno a mano.",
+  "Import a list": "Importar una lista",
+  "Make your first invoice or gallery": "Crea tu primera factura o galería",
+  "Start with a real job you're working on now.": "Empieza con un trabajo real que tengas ahora.",
+  "Send it to your client": "Envíala a tu cliente",
+  "They open it from one link, on any phone.": "La abre con un solo enlace, en cualquier teléfono.",
+  "Open and send": "Abrir y enviar",
+  "Your first 10 minutes": "Tus primeros 10 minutos",
+  "{n} of 3 done": "{n} de 3 hecho"
 }

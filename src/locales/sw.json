@@ -1886,5 +1886,15 @@
   "Password copied": "Nenosiri limenakiliwa",
   "Copy this password": "Nakili nenosiri hili",
   "Copy password": "Nakili nenosiri",
-  "Visitors need this to open the gallery. Share it with the link if you send it yourself.": "Wageni wanahitaji hili kufungua matunzio. Lishiriki pamoja na kiungo ukikituma mwenyewe."
+  "Visitors need this to open the gallery. Share it with the link if you send it yourself.": "Wageni wanahitaji hili kufungua matunzio. Lishiriki pamoja na kiungo ukikituma mwenyewe.",
+  "Add your clients": "Ongeza wateja wako",
+  "Import a list from Excel or CSV, or add one by hand.": "Leta orodha kutoka Excel au CSV, au ongeza mmoja mwenyewe.",
+  "Import a list": "Leta orodha",
+  "Make your first invoice or gallery": "Tengeneza ankara au galari yako ya kwanza",
+  "Start with a real job you're working on now.": "Anza na kazi halisi unayofanya sasa.",
+  "Send it to your client": "Itume kwa mteja wako",
+  "They open it from one link, on any phone.": "Anaifungua kwa kiungo kimoja, kwenye simu yoyote.",
+  "Open and send": "Fungua na utume",
+  "Your first 10 minutes": "Dakika zako 10 za kwanza",
+  "{n} of 3 done": "{n} kati ya 3 zimekamilika"
 }

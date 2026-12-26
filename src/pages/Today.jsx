@@ -12,6 +12,7 @@ import { locale } from "../lib/i18n";
 import { loadSampleData } from "../lib/sample";
 import { tx, txn } from "../lib/i18n";
 import { ChecklistCard, ChecklistNudge } from "../components/ShootChecklist";
+import FirstWin from "../components/FirstWin";
 
 // A note for the month: last month's result, a goal for this one built from the studio's own numbers, and a line to keep going.
 // Changes every month; the studio can hide it until next month.
@@ -80,11 +81,8 @@ export default function Today() {
       <>
         <div className="head"><div><p className="eyebrow">{tx("Welcome")}</p><h1 className="h-xl">{greet}, {String(studio.owner_first_name || "").split(" ")[0]}</h1>
           <p className="sub" style={{ marginTop: 6 }}>{tx("Let's set up")}{" "}{studio.name}{tx(". Add your first client, or explore with example data.")}</p></div></div>
+        <FirstWin />
         <div className="grid g-2">
-          <section className="card stat hero" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <h2 className="h-m">{tx("Add your first client")}</h2><p>{tx("Then create a project, send a contract and get paid, all from one link.")}</p>
-            <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => open("client")}><Icon name="plus" />{tx("Add a client")}</button>
-          </section>
           <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <h2 className="h-m">{tx("Explore with example data")}</h2><p className="sub">{tx(
             "We'll add 7 made-up clients with projects, invoices, bookings and galleries. You can delete them later."
@@ -144,6 +142,7 @@ export default function Today() {
           <p className="sub" style={{ marginTop: 6, fontSize: 17 }}>{fday(new Date().toISOString())} · {todos.length ? txn(todos.length, "{n} thing needs you today", "{n} things need you today") : tx("You're all caught up. Enjoy the shoot!")}</p></div>
         <Link className="btn btn-secondary" to="/projects"><Icon name="folder" />{tx("Open pipeline")}</Link>
       </div>
+      <FirstWin />
       <ChecklistNudge />
       <MonthNote data={{ invoices, expenses: expenses || [], subscriptions: subscriptions || [] }} home={home} />
       <div className="grid g-4">
