@@ -67,6 +67,24 @@ export const api = {
     if (error) { let m = ""; try { m = (await error.context.json()).error; } catch { /* no details */ } throw new Error(m || "Couldn't reach the email service. Please try again."); }
     return data;
   },
+  async whatsapp() { return must(await supabase.rpc("admin_whatsapp")); },
+  async waPeople(id) { return must(await supabase.from("wa_messages").select("id, phone, name, status, error, sent_at, delivered_at, read_at").eq("broadcast_id", id).order("read_at", { ascending: false, nullsFirst: false }).order("delivered_at", { ascending: false, nullsFirst: false }).order("name").limit(1000)); },
+  async waList(list) { return must(await supabase.from("wa_people").select("phone, name").eq("list", list).order("name").limit(1000)); },
+  async waOptouts() { return must(await supabase.from("wa_optouts").select("phone").limit(1000)).map((x) => x.phone); },
+  async waThread(phone) { const rows = must(await supabase.from("wa_messages").select("id, incoming, body, status, created_at, template, wa_broadcasts(wa_templates(name))").eq("phone", phone).not("status", "in", "(waiting,skipped)").order("created_at", { ascending: false }).limit(60)).reverse(); supabase.rpc("admin_wa_seen", { p_phone: phone }).then(() => {}); return rows; },
+  async waAddPeople(list, people) { return must(await supabase.rpc("admin_wa_add_people", { p_list: list, p_people: people })); },
+  async waOptOut(phone) { must(await supabase.rpc("admin_wa_opt_out", { p_phone: phone })); },
+  async waPicture(file) {
+    const path = `whatsapp/${crypto.randomUUID()}.${file.type === "image/png" ? "png" : "jpg"}`;
+    must(await supabase.storage.from("spotlight").upload(path, file, { contentType: file.type }));
+    return supabase.storage.from("spotlight").getPublicUrl(path).data.publicUrl;
+  },
+  // action: sync, connect, approve, test, send, more, reply
+  async wa(body) {
+    const { data, error } = await supabase.functions.invoke("whatsapp", { body });
+    if (error) { let m = ""; try { m = (await error.context.json()).error; } catch { /* no details */ } throw new Error(m || "Couldn't reach WhatsApp. Please try again."); }
+    return data;
+  },
   async announcements() { return must(await supabase.from("announcements").select("*").order("created_at", { ascending: false })); },
   async saveAnnouncement(row) { return must(row.id ? await supabase.from("announcements").update(row).eq("id", row.id).select().single() : await supabase.from("announcements").insert(row).select().single()); },
   async deleteAnnouncement(id) { must(await supabase.from("announcements").delete().eq("id", id)); },

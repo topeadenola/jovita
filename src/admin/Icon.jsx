@@ -16,6 +16,7 @@ const P = {
   up: <path d="M7 14l5-5 5 5" />, down: <path d="M7 10l5 5 5-5" />,
   check: <path d="M5 12.5 10 17l9-10" />, x: <path d="M6 6l12 12M18 6 6 18" />,
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />,
+  chat: <path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.4A8 8 0 1 1 20 11.5z" />,
   send: <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z" />,
   image: <><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>,
   alert: <><path d="M12 3 2 20h20L12 3Z" /><path d="M12 10v4M12 17v.5" /></>,
