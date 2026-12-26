@@ -1,6 +1,6 @@
 // app.getjovita.com: the Jovita app (static files) plus one route, /dl/<file>?name=IMG_0123.jpg,
 // which downloads a gallery original from Cloudflare R2 with its own file name. Everything else is the app.
-// Only /dl/*, /oauth/* and /n/* run this script (run_worker_first in wrangler.jsonc); app pages are served as plain files.
+// Only /dl/*, /oauth/*, /n/* and /spotlight run this script (run_worker_first in wrangler.jsonc); app pages are served as plain files.
 
 // Newsletter links, on Jovita's own address: /n/o/<person> counts an open, /n/c/<person> a click, /n/u/<person> unsubscribes.
 // Unsubscribing asks first, because email scanners open every link by themselves.
@@ -16,9 +16,32 @@ async function letter(req, url) {
   const r = await fetch(`${LETTER}?unsubscribe=${id}`, { method: "POST" });
   return r.ok ? page("You're unsubscribed", "<p>You won't get any more newsletters from us. You can close this page.</p>") : page("That didn't work", "<p>Please try again in a minute, or email hello@getjovita.com and we'll do it for you.</p>");
 }
+// Spotlight links shared on Facebook, WhatsApp or LinkedIn: those apps read only the first HTML, so the post's own title,
+// line and picture are written into it here. If anything goes wrong the plain app page is sent, exactly as before.
+const DATA = "https://bdyjlmgjtrzqmohkklcg.supabase.co", PUBLIC_KEY = "sb_publishable_e4uUY4mdZWUP9g88VubPzQ_rdIbv8RC"; // public by design
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// public/_headers doesn't reach pages made here, so the same security headers are set again
+const SAFE = { "x-content-type-options": "nosniff", "x-frame-options": "SAMEORIGIN", "referrer-policy": "strict-origin-when-cross-origin", "strict-transport-security": "max-age=31536000; includeSubDomains", "permissions-policy": "camera=(), microphone=(self), geolocation=(), payment=(self), usb=(), interest-cohort=()", "content-security-policy": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests", "cross-origin-opener-policy": "same-origin-allow-popups" };
+async function spotlight(req, env, url) {
+  const slug = url.pathname.match(/^\/spotlight\/([a-z0-9-]{1,120})\/?$/)?.[1];
+  const plain = await env.ASSETS.fetch(new Request(url, { method: "GET", headers: { accept: "text/html" } }));
+  if (!(plain.headers.get("content-type") || "").includes("text/html")) return plain;
+  let post = null;
+  if (slug) try {
+    const r = await fetch(`${DATA}/rest/v1/spotlights?slug=eq.${slug}&published=eq.true&select=*&limit=1`, { headers: { apikey: PUBLIC_KEY }, signal: AbortSignal.timeout(2000), cf: { cacheTtl: 120, cacheEverything: true } });
+    post = r.ok ? (await r.json())[0] : null;
+  } catch { /* the plain page still works */ }
+  const title = post?.title || "Jovita Spotlight", line = post ? post.dek || "From Jovita Spotlight, the business side of creative work." : "Practical advice on pricing, clients, contracts and gear, plus featured work from creatives.";
+  const path = post?.share_path || post?.cover_path, image = !path ? "https://getjovita.com/og.png" : /^https?:/.test(path) ? path : path.startsWith("/") ? url.origin + path : `${DATA}/storage/v1/object/public/spotlight/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const link = `https://app.getjovita.com/spotlight${post ? `/${slug}` : ""}`;
+  const tags = [["og:type", post ? "article" : "website"], ["og:site_name", "Jovita Spotlight"], ["og:title", title], ["og:description", line], ["og:url", link], ["og:image", image], ...(post?.share_path ? [["og:image:width", "1200"], ["og:image:height", "630"]] : [])].map(([k, v]) => `<meta property="${k}" content="${esc(v)}" />`).join("") + `<meta name="twitter:card" content="summary_large_image" /><link rel="canonical" href="${link}" />`;
+  const html = (await plain.text()).replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}${post ? " · Spotlight" : ""}</title>${tags}`).replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${esc(line)}" />`);
+  return new Response(req.method === "HEAD" ? null : html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, must-revalidate", ...SAFE } });
+}
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (/^\/spotlight(\/|$)/.test(url.pathname) && (req.method === "GET" || req.method === "HEAD")) return spotlight(req, env, url).catch(() => env.ASSETS.fetch(req));
     // Google sign-in comes back here (an address on Jovita's own domain, which Google's app review requires),
     // and is passed straight on to the google-calendar function with the same code and state.
     if (url.pathname === "/oauth/google") return Response.redirect(`https://bdyjlmgjtrzqmohkklcg.supabase.co/functions/v1/google-calendar${url.search}`, 302);

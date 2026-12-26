@@ -6,6 +6,7 @@ import Icon from "./Icon";
 import { SmileMark } from "./Celebrate";
 import { date } from "./util";
 import RichText from "./RichText";
+import { api } from "./api";
 import { cleanHtml, isHtml, legacyToHtml } from "../lib/richtext";
 
 const KINDS = [["creative_of_week", "Creative of the week"], ["feature", "Featured project"], ["story", "Story"]];
@@ -28,9 +29,71 @@ function SlugField({ f, setF, setSlugTouched }) {
   );
 }
 
+// Shared links need a small picture: WhatsApp skips big ones. HQ makes a 1200x630 JPG from each published cover, once.
+const shareName = (cover) => `share/${cover.split("/").pop().replace(/\.[a-z]+$/i, "").slice(-90)}.jpg`;
+async function sharePicture(p) {
+  const img = new Image(); img.crossOrigin = "anonymous"; img.src = url(p.cover_path); await img.decode();
+  const c = document.createElement("canvas"); c.width = 1200; c.height = 630;
+  const k = Math.max(1200 / img.width, 630 / img.height), w = img.width * k, h = img.height * k;
+  c.getContext("2d").drawImage(img, (1200 - w) / 2, (630 - h) / 2, w, h);
+  const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82)), path = shareName(p.cover_path);
+  const { error } = await supabase.storage.from("spotlight").upload(path, blob, { contentType: "image/jpeg", upsert: true });
+  if (error) throw error;
+  const { error: e2 } = await supabase.from("spotlights").update({ share_path: path }).eq("id", p.id);
+  if (e2) throw e2;
+}
+
+const FROM = { facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp", google: "Google", linkedin: "LinkedIn", x: "X", email: "Email", spotlight: "Another Spotlight post", jovita: "Jovita's website or app", direct: "Straight to the page", other: "Other sites" };
+const NONE = { opened: 0, half: 0, finished: 0, seconds: 0, clicked: 0, sources: {} };
+const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
+const time = (s) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`);
+const SPAN = { 7: "the last 7 days", 30: "the last 30 days", 365: "the last year" };
+const kpi = (label, value, foot, hero) => <div className={`card kpi${hero ? " hero" : ""}`}><span className="kpi-label">{label}</span><span className="kpi-value">{value}</span><div className="kpi-foot">{foot}</div></div>;
+const Cards = ({ r }) => (
+  <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
+    {kpi("Opened", r.opened, r.opened === 1 ? "time" : "times")}
+    {kpi("Got halfway", pct(r.half, r.opened), `${r.half} of ${r.opened}`)}
+    {kpi("Read to the end", pct(r.finished, r.opened), `${r.finished} of ${r.opened}`, true)}
+    {kpi("Reading time", time(r.seconds), "on average")}
+    {kpi("Went on to Jovita", r.clicked, `${pct(r.clicked, r.opened)} of readers`)}
+  </div>
+);
+const Days = ({ days, setDays }) => <div className="row" style={{ gap: 6 }}>{[[7, "7 days"], [30, "30 days"], [365, "1 year"]].map(([d, l]) => <button key={d} type="button" aria-pressed={days === d} className={`a-btn a-btn-sm ${days === d ? "a-btn-primary" : "a-btn-ghost"}`} onClick={() => setDays(d)}>{l}</button>)}</div>;
+
+function Readers({ p, r, days, setDays, onBack }) {
+  const [copied, setCopied] = useState("");
+  const from = Object.entries(r.sources || {}).sort((a, b) => b[1] - a[1]);
+  const copy = async (k) => { try { await navigator.clipboard.writeText(`https://app.getjovita.com/spotlight/${p.slug}${k ? `?from=${k}` : ""}`); setCopied(k); setTimeout(() => setCopied(""), 2000); } catch { /* not allowed */ } };
+  return (
+    <>
+      <div className="page-head"><div><button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={onBack} style={{ marginBottom: 14 }}>← All posts</button><h1 className="h-l">{p.title}</h1><p className="sub">Readers in {SPAN[days]}</p></div><Days days={days} setDays={setDays} /></div>
+      <Cards r={r} />
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", alignItems: "start" }}>
+        <section className="card"><h2 className="h-m" style={{ marginBottom: 12 }}>Where they came from</h2>
+          {from.length ? <ul className="offer-list" style={{ marginTop: 0 }}>{from.map(([k, n]) => <li key={k}><b style={{ flex: 1 }}>{FROM[k] || k}</b><span className="sub" style={{ flex: "none" }}>{n} · {pct(n, r.opened)}</span></li>)}</ul> : <div className="empty"><b>No readers yet</b><span>They show here as soon as someone opens it.</span></div>}</section>
+        <section className="card"><h2 className="h-m">Share it</h2><p className="sub" style={{ margin: "4px 0 14px" }}>Use the matching link, so you can see which one brings readers.</p>
+          <div className="row" style={{ gap: 8 }}>{["facebook", "whatsapp", "instagram", "linkedin"].map((k) => <button key={k} type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={() => copy(k)}>{copied === k ? "Copied" : `Copy for ${FROM[k]}`}</button>)}</div></section>
+      </div>
+      <p className="sub" style={{ fontSize: 13 }}>“Read to the end” means they reached the end and stayed long enough to have read it. Nobody's name is saved, and your own visits aren't counted while you're signed in as an admin.</p>
+    </>
+  );
+}
+
 export default function Spotlight() {
   const [list, setList] = useState(null);
   const [edit, setEdit] = useState(null);
+  const [days, setDays] = useState(30);
+  const [reads, setReads] = useState(null); // null until update 55 has run
+  const [seen, setSeen] = useState(null);
+  const made = useRef(false);
+  useEffect(() => { api.spotlightReads(days).then((x) => setReads(x && !Array.isArray(x) ? x : {})).catch(() => setReads(null)); }, [days, seen]);
+  useEffect(() => {
+    if (made.current || !list) return;
+    const due = list.filter((p) => p.published && p.cover_path && !/^https?:|^\//.test(p.cover_path) && "share_path" in p && p.share_path !== shareName(p.cover_path));
+    if (!due.length) return;
+    made.current = true;
+    (async () => { for (const p of due) await sharePicture(p).catch(() => {}); made.current = false; })();
+  }, [list]);
   const [err, setErr] = useState("");
   const load = () => supabase.from("spotlights").select("*").order("created_at", { ascending: false })
     .then(({ data, error }) => { if (error) throw error; setList(data || []); })
@@ -38,6 +101,10 @@ export default function Spotlight() {
   useEffect(() => { load(); }, []);
 
   if (edit) return <Editor post={edit} onClose={() => { setEdit(null); load(); }} />;
+  const of = (p) => ({ ...NONE, ...(reads?.[p.id] || {}) });
+  if (seen) return <Readers p={seen} r={of(seen)} days={days} setDays={setDays} onBack={() => setSeen(null)} />;
+  const all = (list || []).map(of).reduce((a, r) => ({ opened: a.opened + r.opened, half: a.half + r.half, finished: a.finished + r.finished, clicked: a.clicked + r.clicked, seconds: a.seconds + r.seconds * r.opened }), { ...NONE });
+  all.seconds = all.opened ? Math.round(all.seconds / all.opened) : 0;
   return (
     <>
       <div className="page-head">
@@ -49,16 +116,18 @@ export default function Spotlight() {
         </div>
       </div>
       {err && <p className="err">{err}</p>}
+      {reads && <><div className="card-head" style={{ marginBottom: 0 }}><h2 className="h-m">Readers, {SPAN[days]}</h2><Days days={days} setDays={setDays} /></div><Cards r={all} /></>}
       <section className="card table-card">
         {list === null ? <div className="loading" style={{ minHeight: 200 }}>Loading…</div> : list.length ? (
-          <div className="tscroll"><table className="t sp-table"><thead><tr><th>Post</th><th>Type</th><th>Status</th><th>Date</th><th /></tr></thead>
+          <div className="tscroll"><table className="t sp-table"><thead><tr><th>Post</th><th>Type</th><th>Status</th><th>Date</th>{reads && <><th className="r">Opened</th><th className="r">Finished</th></>}<th /></tr></thead>
             <tbody>{list.map((p) => (
               <tr key={p.id} onClick={() => setEdit(p)} style={{ cursor: "pointer" }}>
-                <td><div className="sp-row"><span className="sp-thumb" style={{ backgroundImage: p.cover_path ? `url("${url(p.cover_path)}")` : undefined }} /><div><b>{p.title}</b><small className="sub">{[p.person_name, p.person_role, p.location].filter(Boolean).join(" · ")}</small></div></div></td>
+                <td style={reads ? { whiteSpace: "normal", minWidth: 220 } : undefined}><div className="sp-row"><span className="sp-thumb" style={{ backgroundImage: p.cover_path ? `url("${url(p.cover_path)}")` : undefined }} /><div><b>{p.title}</b><small className="sub">{[p.person_name, p.person_role, p.location].filter(Boolean).join(" · ")}</small></div></div></td>
                 <td>{p.kind === "creative_of_week" ? <span className="pill p-pro">Creative of the week</span> : KIND[p.kind]}</td>
                 <td><span className={`pill ${p.published ? "p-good" : ""}`}>{p.published ? "Published" : "Draft"}</span></td>
                 <td>{date(p.published_at || p.created_at)}</td>
-                <td className="r"><button type="button" className="a-btn a-btn-sm a-btn-ghost">Edit</button></td>
+                {reads && <><td className="r">{p.published ? of(p).opened : "—"}</td><td className="r">{p.published ? pct(of(p).finished, of(p).opened) : "—"}</td></>}
+                <td className="r"><span className="row" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>{reads && p.published && <button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={(e) => { e.stopPropagation(); setSeen(p); window.scrollTo(0, 0); }}>Readers</button>}<button type="button" className="a-btn a-btn-sm a-btn-ghost">Edit</button></span></td>
               </tr>
             ))}</tbody></table></div>
         ) : <div className="empty"><SmileMark size={44} /><b>No posts yet</b><span>Start with a Creative of the week: one creative, their best project, a few words in their voice.</span></div>}

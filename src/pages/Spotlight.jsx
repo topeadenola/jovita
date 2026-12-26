@@ -17,6 +17,7 @@ import Icon from "../components/Icon";
 import { LangSwitch } from "../components/Lang";
 import { locale, tx } from "../lib/i18n";
 import { cleanHtml, isHtml } from "../lib/richtext";
+import { readers } from "../lib/readers";
 
 export const spotUrl = (path) => (!path ? "" : /^https?:|^\//.test(path) ? path : supabase.storage.from("spotlight").getPublicUrl(path).data.publicUrl);
 // Pictures inside a story must be ones uploaded to Spotlight
@@ -160,6 +161,7 @@ function Body({ body }) {
   return <div className="sp-body" onClick={arrows} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+let moved = false;
 export function SpotlightPost() {
   const { slug } = useParams();
   const [p, setP] = useState(undefined);
@@ -172,6 +174,8 @@ export function SpotlightPost() {
   }, [slug]);
   useEffect(() => { if (p) document.title = `${p.title} · ${tx("Spotlight")}`; }, [p]);
   useReaderStats();
+  // Our own anonymous reader count (HQ › Spotlight). `moved` is true when they came from another Spotlight page.
+  useEffect(() => { if (!p) return; const stop = readers(p.slug, moved); moved = true; return stop; }, [p?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const photos = useMemo(() => (Array.isArray(p?.photos) ? p.photos : []), [p]);
   useEffect(() => {
     if (open < 0) return;

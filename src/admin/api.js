@@ -85,6 +85,8 @@ export const api = {
     if (error) { let m = ""; try { m = (await error.context.json()).error; } catch { /* no details */ } throw new Error(m || "Couldn't reach WhatsApp. Please try again."); }
     return data;
   },
+  // Anonymous reader counts for Spotlight, by post id (update 55)
+  async spotlightReads(days) { return must(await supabase.rpc("admin_spotlight_reads", { p_days: days })); },
   async announcements() { return must(await supabase.from("announcements").select("*").order("created_at", { ascending: false })); },
   async saveAnnouncement(row) { return must(row.id ? await supabase.from("announcements").update(row).eq("id", row.id).select().single() : await supabase.from("announcements").insert(row).select().single()); },
   async deleteAnnouncement(id) { must(await supabase.from("announcements").delete().eq("id", id)); },
