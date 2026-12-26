@@ -254,7 +254,10 @@ PRIV = [
 <li>If you connect Google Calendar: your Google email address and calendar events needed for two-way sync.</li></ul>
 <h3>About clients</h3>
 <ul><li>Details the creative adds: name, email, phone, city and project details.</li>
-<li>What clients do on their page: when it was opened, contracts and releases signed (the typed name and time), payments reported, messages sent, and gallery favourites and downloads.</li></ul>"""),
+<li>What clients do on their page: when it was opened, contracts and releases signed (the typed name and time), payments reported, messages sent, and gallery favourites and downloads.</li></ul>
+<h3>If we message you on WhatsApp</h3>
+<ul><li>Your name and phone number, for example if you gave them when you signed up for one of our founder's photography classes.</li>
+<li>The messages we send you, whether they were delivered or read, and anything you reply.</li></ul>"""),
  ("event-drop", "Event Drop: finding your photos with a selfie", """<p>Some photographers use Event Drop at events. If you choose to use it, you scan a QR code, agree on screen and take a selfie. We compare your selfie with that event's photos to find the ones you're in, using Amazon Rekognition from Amazon Web Services. This creates a face template, which is biometric data.</p>
 <ul><li>We only do this if you say yes on the consent screen. You can skip the selfie and get your photos with your guest code instead.</li>
 <li>We use your selfie and face template only to find your photos at that event. We never sell them, share them for any other reason or use them to identify you anywhere else.</li>
@@ -292,17 +295,20 @@ PRIV = [
 <li><b>Google</b>, only if you connect Google Calendar.</li>
 <li><b>Payment providers</b> you choose (Paystack, Flutterwave, PayPal, Stripe). Clients pay the creative directly through these providers; we don't receive or store card details.</li>
 <li><b>Amazon Web Services</b> (Amazon Rekognition): face matching for Event Drop, in Ireland (eu-west-1).</li>
-<li><b>Resend</b> (with <b>Brevo</b> as a backup): sending Event Drop photo links by email. We don't use a WhatsApp or SMS provider: WhatsApp links are sent by the photographer from their own WhatsApp.</li>
+<li><b>Resend</b> (with <b>Brevo</b> as a backup): sending Event Drop photo links by email. Event Drop doesn't use a WhatsApp or SMS provider: WhatsApp links are sent by the photographer from their own WhatsApp.</li>
+<li><b>Meta</b> (WhatsApp): sending our own WhatsApp messages to people on our contact lists, and receiving their replies. We never use your clients' details for this.</li>
 <li><b>Bachs</b>, through HorploadWorks's business account: taking payments for Jovita plans.</li></ul>
 <p>When you pay for a Jovita plan, the payment is handled through HorploadWorks's business account with Bachs. We see your name, email, plan, amounts and whether each payment went through. We never see or store your full card number.</p>
 <p>We may also share information if the law requires it, or to protect the rights and safety of our users.</p>"""),
  ("keep", "How long we keep it", """<p>We keep your information while your account is open. Galleries can be set to expire. If you delete your account, we delete your studio and its content within 30 days, apart from what we must keep by law (for example, records of payments to us) and backups, which are overwritten in the normal course.</p>
 <ul><li><b>Event Drop selfies and face templates:</b> deleted once your link is sent, always within 24 hours.</li>
 <li><b>Event photo face data:</b> deleted when the event closes, and no later than 3 days after the event.</li>
-<li><b>Invoices and payment records:</b> kept for 6 years, because the tax office can audit up to six years back.</li></ul>"""),
+<li><b>Invoices and payment records:</b> kept for 6 years, because the tax office can audit up to six years back.</li>
+<li><b>WhatsApp contact lists and messages:</b> kept until you ask us to delete them. If you reply STOP, we keep your number only so we don't message you again.</li></ul>"""),
  ("rights", "Your choices and rights", """<p>Depending on where you live (including under the UK GDPR, the EU GDPR and the Nigeria Data Protection Act), you can ask to see, correct, download or delete your personal information, or object to how it's used. Email <a href="mailto:hello@getjovita.com">hello@getjovita.com</a> and we'll reply within 30 days.</p>
 <p><b>If you're a client</b> of a creative who uses Jovita, please contact that creative first, as they control your information. We'll help them respond.</p>
 <p>Where we rely on your consent, you can withdraw it at any time: for Event Drop, email <a href="mailto:hello@getjovita.com">hello@getjovita.com</a> and we'll delete anything still held; for Google Calendar, disconnect it in Settings › Connections. Withdrawing doesn't affect what was done before.</p>
+<p><b>To stop WhatsApp messages from us,</b> reply STOP at any time. To have your number and messages deleted, email <a href="mailto:hello@getjovita.com">hello@getjovita.com</a>.</p>
 <p>You can also complain to your local data protection authority, for example the ICO in the UK or the NDPC in Nigeria. If you're in the EU, you can complain to the data protection authority in the country where you live.</p>"""),
  ("security", "Security", """<p>Information is encrypted in transit and at rest. Each studio can only see its own data, enforced in the database itself. Secret keys are stored encrypted and are never shown in the app. No system is perfectly secure, but we work hard to protect your information and will tell you promptly if a breach affects you.</p>"""),
  ("cookies", "Cookies and local storage", """<p>We use only what's needed to run Jovita: keeping you signed in and remembering your language and display settings. We don't use advertising cookies. To see how many people visit our website, we use Cloudflare Web Analytics, which doesn't use cookies, doesn't track you across sites and doesn't identify you. On Spotlight, our articles and stories at app.getjovita.com/spotlight, we also use Google Analytics, which uses cookies, to see which articles people read most. It only runs on Spotlight, only if you say yes on the cookie banner there, and never on the pages photographers share with their clients and guests, or inside a studio's Jovita. You can change your choice at any time with the Cookie settings link at the bottom of Spotlight.</p>"""),
@@ -315,7 +321,7 @@ priv_body = f"""
 <p class="eyebrow">Privacy</p>
 <h1>Privacy policy</h1>
 <p class="lead">Plain words on what we collect, why, and how you stay in control.</p>
-<p class="meta">Last updated 22 December 2026</p>
+<p class="meta">Last updated 26 December 2026</p>
 </div></section>
 <div class="wrap layout">
 {toc([(i, t) for i, t, _ in PRIV])}
