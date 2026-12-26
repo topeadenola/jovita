@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
       return letter ? json(await sendNext(letter, limit)) : json({ error: "Not found" }, 404);
     }
     const letter = { subject: String(b.subject || ""), preview: String(b.preview || ""), body: String(b.body || ""), design: String(b.design || ""), audience: String(b.audience || "all"), button_text: String(b.button_text || "").trim(), button_url: String(b.button_url || "").trim() };
-    const wrong = problem(letter);
+    const wrong = problem(letter, letter.audience, b.action === "send");
     if (wrong) return json({ error: wrong }, 400);
     if (b.action === "test") {
       const m = build(letter, letter.audience, me.first, { click: (u) => u, unsub: HOME, pixel: "" });

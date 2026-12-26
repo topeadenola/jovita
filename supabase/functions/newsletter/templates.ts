@@ -1,17 +1,167 @@
-// The email designs, as approved. %%NAME|there%% is the first name or the fallback; %%UNSUB%% is the unsubscribe link.
-// Generated from the design script; to change a design, change that and regenerate.
+// The email designs, as approved, with every sentence pulled out so HQ can edit it. %%NAMES%% are filled in by build.ts.
+// Generated from the design script. The words below are the starting point; HQ sends its edited copy with each email.
+export type Words = { h1: string; body: string; lead: string; items: string[][]; tag: string; h2: string; sub: string; steps: string[]; cta: string; end: string };
+export type Design = { lang: string; subject: string; name: string; sign: string; role: string; foot: string; un: string; content: Words };
 export const PARA = "<p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">%%</p>";
+export const LEAD = "<p style=\"margin:0 0 22px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">%%LEAD%%</p>";
+export const END = "<p style=\"margin:0 0 0;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">%%END%%</p>";
+export const STEP = "<tr><td valign=\"top\" style=\"vertical-align:top;width:10px;padding:0 24px 12px 0;font:700 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">%%N%%</td><td style=\"padding:0 0 12px;font:400 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">%%T%%</td></tr>";
 export const BUTTON = "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:10px 0 8px\"><tr><td bgcolor=\"#261433\" style=\"background:#261433\"><a href=\"%%U%%\" style=\"display:inline-block;padding:17px 30px;font:600 16px/1 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#FFFFFF;text-decoration:none\">%%T%%</a></td></tr></table>";
-const EN = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light only\"><title>It’s been a while</title>\n<link href=\"https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap\" rel=\"stylesheet\">\n<style>@media (max-width:620px){.pad{padding-left:24px!important;padding-right:24px!important}.h1{font-size:34px!important}.adp{padding-left:24px!important;padding-right:24px!important}.h2{font-size:27px!important}}@media (max-width:480px){.sh .t{height:84px!important}.sh .l1{padding-top:21px!important}.sh .l2{width:42px!important;height:42px!important}}</style></head>\n<body style=\"margin:0;padding:0;background:#FFFFFF\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#FFFFFF\"><tr><td align=\"center\" style=\"padding:0 0 48px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px\">\n<tr><td style=\"padding:0\"><img src=\"https://getjovita.com/email/students-header.png\" width=\"600\" alt=\"Jovita\" style=\"display:block;border:0;width:100%;max-width:600px;height:auto\"></td></tr>\n<tr><td class=\"pad\" style=\"padding:28px 40px 0\">\n<h1 class=\"h1\" style=\"margin:0 0 26px;font:600 42px/1.12 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:-1px;color:#16161A\">It’s been a while.</h1>\n<p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">Hi %%NAME|there%%,</p><p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">You signed up for my free photography class in Lagos in 2018. I’m Tope, and I still think about those classes.</p><p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">We talked about light, posing and cameras. We never got to the harder part: sending quotes, chasing payments, and delivering photos without losing anyone.</p><p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">So I built something for it. It’s called Jovita, and it’s the tool I wish I had when I started.</p><p style=\"margin:0 0 22px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">With Jovita you can:</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:0 0 10px\"><tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#261433;border-radius:0 20px 0 0\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">Send a quote your client can say yes to</strong><br>They pick a package and accept. It becomes an invoice by itself.</td></tr><tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#FFB320;border-radius:50%\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">Get contracts signed before the shoot</strong><br>Your client signs from one link, on their phone.</td></tr><tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#CDB6F0;border-radius:20px 20px 0 0\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">Deliver photos in a proper gallery</strong><br>Favourites, downloads, passwords and your own watermark.</td></tr></table>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#FFB320\" style=\"background:#FFB320;margin:14px 0 34px\"><tr><td class=\"adp\" style=\"padding:40px 40px 0\">\n<p style=\"margin:0 0 10px;font:600 15px/1.4 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">For my past students</p>\n<h2 class=\"h2\" style=\"margin:0 0 14px;font:600 32px/1.15 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:-.6px;color:#261433\">Become a founding member for ₦10,000 a month.</h2>\n<p style=\"margin:0 0 24px;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3B2547\">Pro is normally ₦15,000. The first 30 people keep ₦10,000 for as long as they stay.</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td valign=\"top\" style=\"vertical-align:top;width:10px;padding:0 24px 12px 0;font:700 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">1</td><td style=\"padding:0 0 12px;font:400 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">Start free. No card needed.</td></tr><tr><td valign=\"top\" style=\"vertical-align:top;width:10px;padding:0 24px 12px 0;font:700 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">2</td><td style=\"padding:0 0 12px;font:400 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">When you’re ready for Pro, enter the code <strong style=\"font-weight:700\">FOUNDING MEMBER</strong>.</td></tr><tr><td valign=\"top\" style=\"vertical-align:top;width:10px;padding:0 24px 12px 0;font:700 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">3</td><td style=\"padding:0 0 12px;font:400 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">Need a hand? Reply to this email and I’ll help you set up.</td></tr></table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:16px 0 40px\"><tr><td bgcolor=\"#261433\" style=\"background:#261433\"><a href=\"https://app.getjovita.com/signup\" style=\"display:inline-block;padding:17px 30px;font:600 16px/1 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#FFFFFF;text-decoration:none\">Start free</a></td></tr></table>\n</td></tr><tr><td class=\"adp\" style=\"padding:0 34px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" aria-hidden=\"true\"><tr><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#261433;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#261433;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td></tr></table></td></tr></table>\n<p style=\"margin:0 0 0;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">Are you still shooting? Reply and tell me what you’re working on. I’d love to know.</p>\n<p style=\"margin:34px 0 0;font:400 17px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">Talk soon,<br><strong style=\"font-weight:600;color:#16161A\">Tope Adenola</strong><br><span style=\"font-size:15px;color:#5C5C63\">Photographer and founder, Jovita</span></p></td></tr>\n<tr><td class=\"pad\" style=\"padding:44px 40px 0\"><p style=\"margin:0;padding-top:22px;border-top:1px solid #E8E8EA;font:400 13px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#6B6B72\">You’re getting this because you signed up for my free photography class in Lagos in 2018. Not for you? <a href=\"%%UNSUB%%\" style=\"color:#6B6B72\">Unsubscribe</a>.<br>Jovita by HorploadWorks Limited, Lagos, Nigeria</p></td></tr>\n</table></td></tr></table></body></html>";
-const FR = "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light only\"><title>Ça fait longtemps</title>\n<link href=\"https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap\" rel=\"stylesheet\">\n<style>@media (max-width:620px){.pad{padding-left:24px!important;padding-right:24px!important}.h1{font-size:34px!important}.adp{padding-left:24px!important;padding-right:24px!important}.h2{font-size:27px!important}}@media (max-width:480px){.sh .t{height:84px!important}.sh .l1{padding-top:21px!important}.sh .l2{width:42px!important;height:42px!important}}</style></head>\n<body style=\"margin:0;padding:0;background:#FFFFFF\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#FFFFFF\"><tr><td align=\"center\" style=\"padding:0 0 48px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px\">\n<tr><td style=\"padding:0\"><img src=\"https://getjovita.com/email/students-header.png\" width=\"600\" alt=\"Jovita\" style=\"display:block;border:0;width:100%;max-width:600px;height:auto\"></td></tr>\n<tr><td class=\"pad\" style=\"padding:28px 40px 0\">\n<h1 class=\"h1\" style=\"margin:0 0 26px;font:600 42px/1.12 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:-1px;color:#16161A\">Ça fait longtemps.</h1>\n<p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">Bonjour %%NAME|à vous%%,</p><p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">Vous vous étiez inscrit(e) à mon cours de photo gratuit à Abidjan, en janvier 2019. Je suis Tope, et je pense encore à ces cours.</p><p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">On a parlé de lumière, de poses et d’appareils photo. On n’a jamais abordé le plus difficile : envoyer un devis, se faire payer et livrer les photos sans perdre personne.</p><p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">Alors j’ai créé un outil pour ça. Il s’appelle Jovita, et c’est celui que j’aurais voulu avoir à mes débuts. Il existe en français.</p><p style=\"margin:0 0 22px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">Avec Jovita, vous pouvez :</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:0 0 10px\"><tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#261433;border-radius:0 20px 0 0\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">Envoyer un devis facile à accepter</strong><br>Votre client choisit une formule et accepte. Le devis devient une facture tout seul.</td></tr><tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#FFB320;border-radius:50%\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">Faire signer vos contrats avant la séance</strong><br>Votre client signe avec un seul lien, sur son téléphone.</td></tr><tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#CDB6F0;border-radius:20px 20px 0 0\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">Livrer vos photos dans une vraie galerie</strong><br>Favoris, téléchargements, mots de passe et votre propre filigrane.</td></tr></table>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#FFB320\" style=\"background:#FFB320;margin:14px 0 34px\"><tr><td class=\"adp\" style=\"padding:40px 40px 0\">\n<p style=\"margin:0 0 10px;font:600 15px/1.4 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">Pour mes anciens élèves</p>\n<h2 class=\"h2\" style=\"margin:0 0 14px;font:600 32px/1.15 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:-.6px;color:#261433\">Devenez membre fondateur pour 4 500 F CFA par mois.</h2>\n<p style=\"margin:0 0 24px;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3B2547\">Le forfait Pro coûte normalement 6 700 F CFA. Les 30 premiers gardent le tarif fondateur tant qu’ils restent. Montants au taux du jour, paiement en nairas.</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td valign=\"top\" style=\"vertical-align:top;width:10px;padding:0 24px 12px 0;font:700 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">1</td><td style=\"padding:0 0 12px;font:400 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">Commencez gratuitement, sans carte.</td></tr><tr><td valign=\"top\" style=\"vertical-align:top;width:10px;padding:0 24px 12px 0;font:700 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">2</td><td style=\"padding:0 0 12px;font:400 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">Quand vous serez prêt(e) pour Pro, entrez le code <strong style=\"font-weight:700\">FOUNDING MEMBER</strong>.</td></tr><tr><td valign=\"top\" style=\"vertical-align:top;width:10px;padding:0 24px 12px 0;font:700 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">3</td><td style=\"padding:0 0 12px;font:400 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">Besoin d’aide ? Répondez à cet e-mail et je vous aide à démarrer.</td></tr></table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:16px 0 40px\"><tr><td bgcolor=\"#261433\" style=\"background:#261433\"><a href=\"https://app.getjovita.com/signup\" style=\"display:inline-block;padding:17px 30px;font:600 16px/1 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#FFFFFF;text-decoration:none\">Commencer gratuitement</a></td></tr></table>\n</td></tr><tr><td class=\"adp\" style=\"padding:0 34px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" aria-hidden=\"true\"><tr><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#261433;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#261433;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td></tr></table></td></tr></table>\n<p style=\"margin:0 0 0;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">Vous faites toujours de la photo ? Répondez-moi et dites-moi sur quoi vous travaillez.</p>\n<p style=\"margin:34px 0 0;font:400 17px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">À bientôt,<br><strong style=\"font-weight:600;color:#16161A\">Tope Adenola</strong><br><span style=\"font-size:15px;color:#5C5C63\">Photographe et fondateur de Jovita</span></p></td></tr>\n<tr><td class=\"pad\" style=\"padding:44px 40px 0\"><p style=\"margin:0;padding-top:22px;border-top:1px solid #E8E8EA;font:400 13px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#6B6B72\">Vous recevez cet e-mail car vous vous étiez inscrit(e) à mon cours de photo gratuit à Abidjan en janvier 2019. Pas pour vous ? <a href=\"%%UNSUB%%\" style=\"color:#6B6B72\">Se désabonner</a>.<br>Jovita by HorploadWorks Limited, Lagos, Nigeria</p></td></tr>\n</table></td></tr></table></body></html>";
-const swap = (list: string[][]) => list.reduce((h, [a, b]) => h.replaceAll(a, () => b), EN);
-const start = EN.indexOf('<h1 class="h1"'), end = EN.indexOf('<p style="margin:34px 0 0');
-const NEWS = (EN.slice(0, start) + EN.slice(start, EN.indexOf(">", start) + 1) + "%%TITLE%%</h1>\n%%BODY%%\n" + EN.slice(end))
-  .replace("You’re getting this because you signed up for my free photography class in Lagos in 2018. Not for you?", "%%WHY%%").replace("<title>It’s been a while", "<title>%%TITLE%%");
-export const DESIGNS: Record<string, { html: string }> = {
-  news: { html: NEWS },
-  lagos: { html: EN },
-  abidjan: { html: FR },
-  ghana: { html: swap([["in Lagos in 2018", "in Ghana in August 2018"], ["for ₦10,000 a month", "for $8 a month"], ["Pro is normally ₦15,000. The first 30 people keep ₦10,000 for as long as they stay.", "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in naira."]]) },
-  tanzania: { html: swap([["in Lagos in 2018", "in Tanzania in October 2018"], ["for ₦10,000 a month", "for $8 a month"], ["Pro is normally ₦15,000. The first 30 people keep ₦10,000 for as long as they stay.", "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in naira."]]) },
+export const LIST = "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:0 0 10px\">%%ITEMS%%</table>";
+export const ITEMS = ["<tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#261433;border-radius:0 20px 0 0\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">%%T%%</strong><br>%%D%%</td></tr>", "<tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#FFB320;border-radius:50%\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">%%T%%</strong><br>%%D%%</td></tr>", "<tr><td valign=\"top\" style=\"vertical-align:top;width:20px;padding:22px 24px 22px 0;border-top:1px solid #E8E8EA\"><div aria-hidden=\"true\" style=\"width:20px;height:20px;margin-top:2px;line-height:0;font-size:0;background:#CDB6F0;border-radius:20px 20px 0 0\">&nbsp;</div></td><td style=\"padding:22px 0;border-top:1px solid #E8E8EA;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><strong style=\"font-weight:600;color:#16161A\">%%T%%</strong><br>%%D%%</td></tr>"];
+export const OFFER = "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#FFB320\" style=\"background:#FFB320;margin:14px 0 34px\"><tr><td class=\"adp\" style=\"padding:40px 40px 0\">\n<p style=\"margin:0 0 10px;font:600 15px/1.4 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">%%TAG%%</p>\n<h2 class=\"h2\" style=\"margin:0 0 14px;font:600 32px/1.15 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:-.6px;color:#261433\">%%H2%%</h2>\n<p style=\"margin:0 0 24px;font:400 16px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3B2547\">%%SUB%%</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">%%STEPS%%</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:16px 0 40px\"><tr><td bgcolor=\"#261433\" style=\"background:#261433\"><a href=\"https://app.getjovita.com/signup\" style=\"display:inline-block;padding:17px 30px;font:600 16px/1 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#FFFFFF;text-decoration:none\">%%CTA%%</a></td></tr></table>\n</td></tr><tr><td class=\"adp\" style=\"padding:0 34px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" aria-hidden=\"true\"><tr><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#261433;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#261433;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td><td width=\"25%\" align=\"center\" valign=\"bottom\" style=\"padding:0 6px\"><div style=\"width:38px;height:38px;margin:0 auto 7px;background:#FFD584;border-radius:50%;line-height:0;font-size:0\">&nbsp;</div><div style=\"height:52px;max-width:84px;margin:0 auto;background:#FFD584;border-radius:60px 60px 0 0;line-height:0;font-size:0\">&nbsp;</div></td></tr></table></td></tr></table>\n";
+export const SHELL = "<!doctype html><html lang=\"%%LANG%%\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light only\"><title>%%TITLE%%</title>\n<link href=\"https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap\" rel=\"stylesheet\">\n<style>@media (max-width:620px){.pad{padding-left:24px!important;padding-right:24px!important}.h1{font-size:34px!important}.adp{padding-left:24px!important;padding-right:24px!important}.h2{font-size:27px!important}}@media (max-width:480px){.sh .t{height:84px!important}.sh .l1{padding-top:21px!important}.sh .l2{width:42px!important;height:42px!important}}</style></head>\n<body style=\"margin:0;padding:0;background:#FFFFFF\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#FFFFFF\"><tr><td align=\"center\" style=\"padding:0 0 48px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px\">\n<tr><td style=\"padding:0\"><img src=\"https://getjovita.com/email/students-header.png\" width=\"600\" alt=\"Jovita\" style=\"display:block;border:0;width:100%;max-width:600px;height:auto\"></td></tr>\n<tr><td class=\"pad\" style=\"padding:28px 40px 0\">\n<h1 class=\"h1\" style=\"margin:0 0 26px;font:600 42px/1.12 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:-1px;color:#16161A\">%%H1%%</h1>\n%%BODY%%%%LEADP%%\n%%LIST%%\n%%OFFER%%%%ENDP%%\n<p style=\"margin:34px 0 0;font:400 17px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">%%SIGN%%<br><strong style=\"font-weight:600;color:#16161A\">Tope Adenola</strong><br><span style=\"font-size:15px;color:#5C5C63\">%%ROLE%%</span></p></td></tr>\n<tr><td class=\"pad\" style=\"padding:44px 40px 0\"><p style=\"margin:0;padding-top:22px;border-top:1px solid #E8E8EA;font:400 13px/1.6 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#6B6B72\">%%FOOT%% <a href=\"%%UNSUB%%\" style=\"color:#6B6B72\">%%UN%%</a>.<br>Jovita by HorploadWorks Limited, Lagos, Nigeria</p></td></tr>\n</table></td></tr></table></body></html>";
+export const STUDENTS: Record<string, Design> = {
+ "lagos": {
+  "lang": "en",
+  "subject": "It’s been a while",
+  "name": "there",
+  "sign": "Talk soon,",
+  "role": "Photographer and founder, Jovita",
+  "foot": "You’re getting this because you signed up for my free photography class in Lagos in 2018. Not for you?",
+  "un": "Unsubscribe",
+  "content": {
+   "h1": "It’s been a while.",
+   "body": "Hi {first name},\n\nYou signed up for my free photography class in Lagos in 2018. I’m Tope, and I still think about those classes.\n\nWe talked about light, posing and cameras. We never got to the harder part: sending quotes, chasing payments, and delivering photos without losing anyone.\n\nSo I built something for it. It’s called Jovita, and it’s the tool I wish I had when I started.",
+   "lead": "With Jovita you can:",
+   "items": [
+    [
+     "Send a quote your client can say yes to",
+     "They pick a package and accept. It becomes an invoice by itself."
+    ],
+    [
+     "Get contracts signed before the shoot",
+     "Your client signs from one link, on their phone."
+    ],
+    [
+     "Deliver photos in a proper gallery",
+     "Favourites, downloads, passwords and your own watermark."
+    ]
+   ],
+   "tag": "For my past students",
+   "h2": "Become a founding member for ₦10,000 a month.",
+   "sub": "Pro is normally ₦15,000. The first 30 people keep ₦10,000 for as long as they stay.",
+   "steps": [
+    "Start free. No card needed.",
+    "When you’re ready for Pro, enter the code **FOUNDING MEMBER**.",
+    "Need a hand? Reply to this email and I’ll help you set up."
+   ],
+   "cta": "Start free",
+   "end": "Are you still shooting? Reply and tell me what you’re working on. I’d love to know."
+  }
+ },
+ "abidjan": {
+  "lang": "fr",
+  "subject": "Ça fait longtemps",
+  "name": "à vous",
+  "sign": "À bientôt,",
+  "role": "Photographe et fondateur de Jovita",
+  "foot": "Vous recevez cet e-mail car vous vous étiez inscrit(e) à mon cours de photo gratuit à Abidjan en janvier 2019. Pas pour vous ?",
+  "un": "Se désabonner",
+  "content": {
+   "h1": "Ça fait longtemps.",
+   "body": "Bonjour {first name},\n\nVous vous étiez inscrit(e) à mon cours de photo gratuit à Abidjan, en janvier 2019. Je suis Tope, et je pense encore à ces cours.\n\nOn a parlé de lumière, de poses et d’appareils photo. On n’a jamais abordé le plus difficile : envoyer un devis, se faire payer et livrer les photos sans perdre personne.\n\nAlors j’ai créé un outil pour ça. Il s’appelle Jovita, et c’est celui que j’aurais voulu avoir à mes débuts. Il existe en français.",
+   "lead": "Avec Jovita, vous pouvez :",
+   "items": [
+    [
+     "Envoyer un devis facile à accepter",
+     "Votre client choisit une formule et accepte. Le devis devient une facture tout seul."
+    ],
+    [
+     "Faire signer vos contrats avant la séance",
+     "Votre client signe avec un seul lien, sur son téléphone."
+    ],
+    [
+     "Livrer vos photos dans une vraie galerie",
+     "Favoris, téléchargements, mots de passe et votre propre filigrane."
+    ]
+   ],
+   "tag": "Pour mes anciens élèves",
+   "h2": "Devenez membre fondateur pour 4 500 F CFA par mois.",
+   "sub": "Le forfait Pro coûte normalement 6 700 F CFA. Les 30 premiers gardent le tarif fondateur tant qu’ils restent. Montants au taux du jour, paiement en nairas.",
+   "steps": [
+    "Commencez gratuitement, sans carte.",
+    "Quand vous serez prêt(e) pour Pro, entrez le code **FOUNDING MEMBER**.",
+    "Besoin d’aide ? Répondez à cet e-mail et je vous aide à démarrer."
+   ],
+   "cta": "Commencer gratuitement",
+   "end": "Vous faites toujours de la photo ? Répondez-moi et dites-moi sur quoi vous travaillez."
+  }
+ },
+ "ghana": {
+  "lang": "en",
+  "subject": "It’s been a while",
+  "name": "there",
+  "sign": "Talk soon,",
+  "role": "Photographer and founder, Jovita",
+  "foot": "You’re getting this because you signed up for my free photography class in Ghana in August 2018. Not for you?",
+  "un": "Unsubscribe",
+  "content": {
+   "h1": "It’s been a while.",
+   "body": "Hi {first name},\n\nYou signed up for my free photography class in Ghana in August 2018. I’m Tope, and I still think about those classes.\n\nWe talked about light, posing and cameras. We never got to the harder part: sending quotes, chasing payments, and delivering photos without losing anyone.\n\nSo I built something for it. It’s called Jovita, and it’s the tool I wish I had when I started.",
+   "lead": "With Jovita you can:",
+   "items": [
+    [
+     "Send a quote your client can say yes to",
+     "They pick a package and accept. It becomes an invoice by itself."
+    ],
+    [
+     "Get contracts signed before the shoot",
+     "Your client signs from one link, on their phone."
+    ],
+    [
+     "Deliver photos in a proper gallery",
+     "Favourites, downloads, passwords and your own watermark."
+    ]
+   ],
+   "tag": "For my past students",
+   "h2": "Become a founding member for $8 a month.",
+   "sub": "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in naira.",
+   "steps": [
+    "Start free. No card needed.",
+    "When you’re ready for Pro, enter the code **FOUNDING MEMBER**.",
+    "Need a hand? Reply to this email and I’ll help you set up."
+   ],
+   "cta": "Start free",
+   "end": "Are you still shooting? Reply and tell me what you’re working on. I’d love to know."
+  }
+ },
+ "tanzania": {
+  "lang": "en",
+  "subject": "It’s been a while",
+  "name": "there",
+  "sign": "Talk soon,",
+  "role": "Photographer and founder, Jovita",
+  "foot": "You’re getting this because you signed up for my free photography class in Tanzania in October 2018. Not for you?",
+  "un": "Unsubscribe",
+  "content": {
+   "h1": "It’s been a while.",
+   "body": "Hi {first name},\n\nYou signed up for my free photography class in Tanzania in October 2018. I’m Tope, and I still think about those classes.\n\nWe talked about light, posing and cameras. We never got to the harder part: sending quotes, chasing payments, and delivering photos without losing anyone.\n\nSo I built something for it. It’s called Jovita, and it’s the tool I wish I had when I started.",
+   "lead": "With Jovita you can:",
+   "items": [
+    [
+     "Send a quote your client can say yes to",
+     "They pick a package and accept. It becomes an invoice by itself."
+    ],
+    [
+     "Get contracts signed before the shoot",
+     "Your client signs from one link, on their phone."
+    ],
+    [
+     "Deliver photos in a proper gallery",
+     "Favourites, downloads, passwords and your own watermark."
+    ]
+   ],
+   "tag": "For my past students",
+   "h2": "Become a founding member for $8 a month.",
+   "sub": "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in naira.",
+   "steps": [
+    "Start free. No card needed.",
+    "When you’re ready for Pro, enter the code **FOUNDING MEMBER**.",
+    "Need a hand? Reply to this email and I’ll help you set up."
+   ],
+   "cta": "Start free",
+   "end": "Are you still shooting? Reply and tell me what you’re working on. I’d love to know."
+  }
+ }
 };
