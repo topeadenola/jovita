@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import { useData } from "../lib/data";
 import { SaveState, useAutosave } from "../lib/autosave";
+import { freeSlug, slugify } from "../lib/gallerySlug";
 import { addDays, clientMatches, fdate } from "../lib/format";
 import { tx, txn } from "../lib/i18n";
 import { Toggle, useToast } from "./ui";
@@ -115,7 +116,6 @@ const DEF_SETTINGS = {
   download: { on: true, high: true, high_size: "original", web: true, web_size: "1024", video: false, pin_on: true, pin: String(1000 + Math.floor(Math.random() * 9000)) },
   favorite: { on: true, notes: true },
 };
-const slugify = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-").slice(0, 48);
 
 function toDraft(g) {
   const settings = { ...DEF_SETTINGS, ...(g.settings || {}) };
@@ -265,8 +265,16 @@ export default function GalleryEditor({ id, onClose }) {
   const fileRef = useRef(null);
   const ui = useUi();
   const plan = ui?.plan?.plan || "free";
+  // Two galleries can't share a link name (the database refuses the whole save), so a taken one gets -2, -3…
+  const takenSlugs = galleries.filter((x) => x.id !== id && x.slug).map((x) => x.slug);
   const [d, setD, status, flush] = useAutosave(g ? toDraft(g) : null, async (v) => {
-    await update("galleries", id, { title: v.title.trim() || tx("Untitled gallery"), event_date: v.event_date || null, expires_on: v.expires_on || null, slug: slugify(v.slug) || null, sets: v.sets, cover_path: v.cover_path || null, design: v.design, settings: v.settings, updated_at: new Date().toISOString() });
+    const save = (slug) => update("galleries", id, { title: v.title.trim() || tx("Untitled gallery"), event_date: v.event_date || null, expires_on: v.expires_on || null, slug: slug || null, sets: v.sets, cover_path: v.cover_path || null, design: v.design, settings: v.settings, updated_at: new Date().toISOString() });
+    const taken = [...takenSlugs];
+    for (let i = 0; ; i++) {
+      const slug = freeSlug(v.slug, taken);
+      try { return await save(slug); }
+      catch (e) { if (i > 8 || e?.code !== "23505" || !/slug/.test(e.message || "")) throw e; taken.push(slug); } // made in another tab a moment ago
+    }
   });
 
   // Load every photo (the database hands them over 1,000 at a time)
@@ -841,8 +849,8 @@ export default function GalleryEditor({ id, onClose }) {
                     <div className="field"><label htmlFor="ge-exp">{tx("Expiry date")}</label><input id="ge-exp" type="date" value={d.expires_on} onChange={(e) => set("expires_on", e.target.value)} /><span className="help">{tx("After this, clients can't open the gallery. Leave blank to keep it open.")}</span></div>
                   </div>
                   <div className="field"><label htmlFor="ge-slug">{tx("Gallery link")}</label>
-                    <div className="ge-slug"><span>{studioBase(studio).replace(/^https?:\/\//, "")}/</span><input id="ge-slug" value={d.slug} onChange={(e) => set("slug", slugify(e.target.value))} /></div>
-                    <span className="help">{tx("A short, memorable address for your client.")}</span></div>
+                    <div className="ge-slug"><span>{studioBase(studio).replace(/^https?:\/\//, "")}/</span><input id="ge-slug" value={d.slug} onChange={(e) => set("slug", slugify(e.target.value))} aria-describedby="ge-slug-help" /></div>
+                    <span className="help" id="ge-slug-help">{takenSlugs.includes(slugify(d.slug)) ? tx("Another of your galleries has this link, so this one uses {slug}.", { slug: freeSlug(d.slug, takenSlugs) }) : tx("A short, memorable address for your client.")}</span></div>
                   <div className="field"><label htmlFor="ge-tags">{tx("Category tags")}</label>
                     <input id="ge-tags" value={d.settings.tags.join(", ")} onChange={(e) => setS("tags", e.target.value.split(",").map((s) => s.trimStart()).filter((s, i, a) => s || i === a.length - 1))} placeholder={tx("e.g. wedding, outdoor, summer")} />
                     <span className="help">{tx("Separate with commas. Helps you find galleries later.")}</span></div>

@@ -1905,5 +1905,10 @@
   "Your founding price ended when your plan did.": "Tu precio de fundador terminó cuando terminó tu plan.",
   "We couldn't check that code. Please try again.": "No pudimos comprobar el código. Inténtalo de nuevo.",
   "Founding member": "Miembro fundador",
-  "Yours for as long as you keep your plan.": "Tuyo mientras mantengas tu plan."
+  "Yours for as long as you keep your plan.": "Tuyo mientras mantengas tu plan.",
+  "Your code works.": "Tu código funciona.",
+  "Pro is {p} a month for you, for as long as you keep it. Your place is held for 24 hours, and you can pay next.": "Pro te cuesta {p} al mes mientras lo mantengas. Tu plaza queda reservada 24 horas y puedes pagar a continuación.",
+  "Continue to payment": "Continuar al pago",
+  "Another of your galleries has this link, so this one uses {slug}.": "Otra de tus galerías ya tiene este enlace, así que esta usa {slug}.",
+  "Couldn't save. Refresh the page and try again.": "No se pudo guardar. Actualiza la página e inténtalo de nuevo."
 }

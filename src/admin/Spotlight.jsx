@@ -37,8 +37,8 @@ async function sharePicture(p) {
   const k = Math.max(1200 / img.width, 630 / img.height), w = img.width * k, h = img.height * k;
   c.getContext("2d").drawImage(img, (1200 - w) / 2, (630 - h) / 2, w, h);
   const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82)), path = shareName(p.cover_path);
-  const { error } = await supabase.storage.from("spotlight").upload(path, blob, { contentType: "image/jpeg", upsert: true });
-  if (error) throw error;
+  const { error } = await supabase.storage.from("spotlight").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (error && !/exists|duplicate/i.test(error.message || "")) throw error; // already made: just use it
   const { error: e2 } = await supabase.from("spotlights").update({ share_path: path }).eq("id", p.id);
   if (e2) throw e2;
 }

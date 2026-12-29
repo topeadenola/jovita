@@ -1,10 +1,13 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useData } from "../lib/data";
 import { useToast } from "../components/ui";
 import Jo from "../components/Jo";
 import { CURRENCIES, SYM } from "../lib/format";
 import { LANGS, currencyFor, getLang, guessCountry, tx } from "../lib/i18n";
 import { useLang } from "../components/Lang";
+import Icon from "../components/Icon";
+import { DISPLAY_CURRENCIES, claimFounding, convert, fmtPrice, loadPricing } from "../lib/billing";
 
 const HELLO = { en: "Hello", fr: "Bonjour", es: "Hola", pt: "Olá", sw: "Habari" };
 // Survives the redraw that happens when the language changes
@@ -32,6 +35,24 @@ export default function Onboarding() {
     change(l);
   };
   const [busy, setBusy] = useState(false);
+  // The founding member code, right here: the place is kept for 24 hours and the payment step opens next
+  const nav = useNavigate();
+  const [code, setCode] = useState(null); // null: closed; text: the box is open
+  const [codeErr, setCodeErr] = useState("");
+  const [founding, setFounding] = useState(null); // { ngn, pricing } once the code is accepted
+  const [checking, setChecking] = useState(false);
+  const applyCode = async () => {
+    setChecking(true); setCodeErr("");
+    try {
+      const r = await claimFounding(code);
+      if (r.ok) { setFounding({ ngn: Number(r.price), pricing: await loadPricing() }); setCode(null); return true; }
+      setCodeErr({ full: tx("All the founding places are taken."), ended: tx("Your founding price ended when your plan did.") }[r.reason] || tx("That code isn't right. Check the spelling and try again."));
+    } catch { setCodeErr(tx("We couldn't check that code. Please try again.")); }
+    finally { setChecking(false); }
+    return false;
+  };
+  const cur = f.home_currency, near = founding && cur !== "NGN" && DISPLAY_CURRENCIES.includes(cur) && Number(founding.pricing?.rates?.[cur]) > 0 && convert(founding.ngn, cur, founding.pricing.rates, founding.pricing.buffer_pct);
+  const price = founding && (near ? fmtPrice(near, cur) : fmtPrice(founding.ngn, "NGN"));
 
   const names = CAREERS.map((c) => c[1]).filter((n) => picked.has(n));
   const joSays = step === 0 ? tx("Hi{name}! I'm Jo. Which language should Jovita speak?", { name: studio.owner_first_name ? " " + String(studio.owner_first_name || "").split(" ")[0] : "" })
@@ -43,7 +64,10 @@ export default function Onboarding() {
   const toggle = (n) => setPicked((s) => { const x = new Set(s); x.has(n) ? x.delete(n) : x.add(n); return x; });
   const finish = async (e) => {
     e.preventDefault();
+    let member = !!founding;
+    if (!member && String(code || "").trim()) { member = await applyCode(); if (!member) return; } // typed but not pressed "Use code"
     setBusy(true);
+    if (member) nav("/settings?tab=plan&buy=pro&cycle=month", { replace: true });
     try {
       await updateStudio({ careers: names, name: f.name.trim() || studio.name, owner_first_name: f.owner_first_name.trim(), home_currency: f.home_currency, onboarded: true });
       toast(tx("Your studio is ready"), true);
@@ -84,9 +108,18 @@ export default function Onboarding() {
             <div className="field"><label htmlFor="o-first">{tx("Your full name")}</label><input id="o-first" value={f.owner_first_name} onChange={(e) => setF({ ...f, owner_first_name: e.target.value })} /></div>
             <div className="field"><label htmlFor="o-cur">{tx("Home currency")}</label>
               <select id="o-cur" value={f.home_currency} onChange={(e) => setF({ ...f, home_currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c} value={c}>{c} ({SYM[c]})</option>)}</select></div>
+            {founding
+              ? <p className="pcf-found" role="status"><Icon name="star" /><span><b>{tx("Your code works.")}</b> {tx("Pro is {p} a month for you, for as long as you keep it. Your place is held for 24 hours, and you can pay next.", { p: price })}</span></p>
+              : code === null
+                ? <button type="button" className="btn btn-ghost btn-sm pcf-code-open" onClick={() => setCode("")}>{tx("Have a code?")}</button>
+                : <div className="pcf-code">
+                    <label className="field"><span>{tx("Your code")}</span><input className="input" value={code} autoFocus autoComplete="off" autoCapitalize="characters" maxLength={40} aria-invalid={!!codeErr} aria-describedby={codeErr ? "o-code-err" : undefined} onChange={(e) => { setCode(e.target.value); setCodeErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (code.trim() && !checking) applyCode(); } }} /></label>
+                    <button type="button" className="btn btn-secondary" disabled={checking || !code.trim()} onClick={applyCode}>{checking ? tx("Checking…") : tx("Use code")}</button>
+                    {codeErr && <small id="o-code-err" className="err" role="alert">{codeErr}</small>}
+                  </div>}
             <div style={{ display: "flex", gap: 10 }}>
               <button type="button" className="btn btn-secondary" onClick={() => setStep(1)}>{tx("Back")}</button>
-              <button className="btn btn-primary" style={{ flex: 1 }} disabled={busy}>{busy ? tx("Setting up…") : tx("Open my studio")}</button>
+              <button className="btn btn-primary" style={{ flex: 1 }} disabled={busy || checking}>{busy ? tx("Setting up…") : founding ? tx("Continue to payment") : tx("Open my studio")}</button>
             </div>
           </form>
         )}

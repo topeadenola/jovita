@@ -1907,5 +1907,10 @@
   "Your founding price ended when your plan did.": "Bei yako ya mwanzilishi iliisha mpango wako ulipoisha.",
   "We couldn't check that code. Please try again.": "Hatukuweza kukagua msimbo huo. Tafadhali jaribu tena.",
   "Founding member": "Mwanachama mwanzilishi",
-  "Yours for as long as you keep your plan.": "Ni yako mradi unaendelea na mpango wako."
+  "Yours for as long as you keep your plan.": "Ni yako mradi unaendelea na mpango wako.",
+  "Your code works.": "Msimbo wako umekubaliwa.",
+  "Pro is {p} a month for you, for as long as you keep it. Your place is held for 24 hours, and you can pay next.": "Pro ni {p} kwa mwezi kwako, mradi uendelee nayo. Nafasi yako imehifadhiwa kwa saa 24, na unaweza kulipa hatua inayofuata.",
+  "Continue to payment": "Endelea kulipa",
+  "Another of your galleries has this link, so this one uses {slug}.": "Galeri yako nyingine ina kiungo hiki, kwa hiyo hii inatumia {slug}.",
+  "Couldn't save. Refresh the page and try again.": "Imeshindwa kuhifadhi. Onyesha ukurasa upya ujaribu tena."
 }

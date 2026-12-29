@@ -3,7 +3,7 @@ import { tx } from "./i18n";
 import { useUnsaved } from "./unsaved";
 
 // Saves a draft automatically 1 second after the person stops typing.
-// Returns [draft, setDraft, status] where status is "idle" | "saving" | "saved" | "error".
+// Returns [draft, setDraft, status] where status is "idle" | "saving" | "saved" | "error" (no connection) | "error refused" (Jovita said no).
 export function useAutosave(initial, save, delay = 1000) {
   const [draft, setDraftState] = useState(initial);
   const [status, setStatus] = useState("idle");
@@ -19,7 +19,7 @@ export function useAutosave(initial, save, delay = 1000) {
     pending.current = false;
     setStatus("saving");
     try { await saveRef.current(latest.current); setStatus("saved"); }
-    catch (e) { setStatus("error"); console.error(e); }
+    catch (e) { setStatus(navigator.onLine === false || /failed to fetch|load failed|networkerror/i.test(e?.message || "") ? "error" : "error refused"); console.error(e); }
   }, []);
 
   const setDraft = useCallback((next) => {
@@ -42,7 +42,7 @@ export function useAutosave(initial, save, delay = 1000) {
 }
 
 export function SaveState({ status }) {
-  let label = { typing: "Editing…", saving: "Saving…", saved: "All changes saved", error: "Couldn't save. Check your connection." }[status];
+  let label = { typing: "Editing…", saving: "Saving…", saved: "All changes saved", error: "Couldn't save. Check your connection.", "error refused": "Couldn't save. Refresh the page and try again." }[status];
   if (!label) return null;
   label = tx(label);
   return <span className={`savestate ${status}`} role="status" aria-live="polite">{label}</span>;
