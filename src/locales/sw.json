@@ -1912,5 +1912,8 @@
   "Pro is {p} a month for you, for as long as you keep it. Your place is held for 24 hours, and you can pay next.": "Pro ni {p} kwa mwezi kwako, mradi uendelee nayo. Nafasi yako imehifadhiwa kwa saa 24, na unaweza kulipa hatua inayofuata.",
   "Continue to payment": "Endelea kulipa",
   "Another of your galleries has this link, so this one uses {slug}.": "Galeri yako nyingine ina kiungo hiki, kwa hiyo hii inatumia {slug}.",
-  "Couldn't save. Refresh the page and try again.": "Imeshindwa kuhifadhi. Onyesha ukurasa upya ujaribu tena."
+  "Couldn't save. Refresh the page and try again.": "Imeshindwa kuhifadhi. Onyesha ukurasa upya ujaribu tena.",
+  "Prices use today's exchange rate. You pay in US dollars, by card.": "Bei zinatumia kiwango cha leo cha kubadilisha fedha. Unalipa kwa dola za Marekani, kwa kadi.",
+  "Prices in {c} use today's exchange rate. At checkout you pay in US dollars, by card.": "Bei za {c} zinatumia kiwango cha leo cha kubadilisha fedha. Wakati wa kulipa, unalipa kwa dola za Marekani, kwa kadi.",
+  "Prices in {c} use today's exchange rate. You pay in naira.": "Bei za {c} zinatumia kiwango cha leo cha kubadilisha fedha. Unalipa kwa naira."
 }

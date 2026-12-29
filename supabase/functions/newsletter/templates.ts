@@ -50,6 +50,44 @@ export const STUDENTS: Record<string, Design> = {
    "end": "Are you still shooting? Reply and tell me what you’re working on. I’d love to know."
   }
  },
+ "abuja": {
+  "lang": "en",
+  "subject": "It’s been a while",
+  "name": "there",
+  "sign": "Talk soon,",
+  "role": "Photographer and founder, Jovita",
+  "foot": "You’re getting this because you signed up for my free photography class in Abuja in June 2018. Not for you?",
+  "un": "Unsubscribe",
+  "content": {
+   "h1": "It’s been a while.",
+   "body": "Hi {first name},\n\nYou signed up for my free photography class in Abuja in June 2018. I’m Tope, and I still think about those classes.\n\nWe talked about light, posing and cameras. We never got to the harder part: sending quotes, chasing payments, and delivering photos without losing anyone.\n\nSo I built something for it. It’s called Jovita, and it’s the tool I wish I had when I started.",
+   "lead": "With Jovita you can:",
+   "items": [
+    [
+     "Send a quote your client can say yes to",
+     "They pick a package and accept. It becomes an invoice by itself."
+    ],
+    [
+     "Get contracts signed before the shoot",
+     "Your client signs from one link, on their phone."
+    ],
+    [
+     "Deliver photos in a proper gallery",
+     "Favourites, downloads, passwords and your own watermark."
+    ]
+   ],
+   "tag": "For my past students",
+   "h2": "Become a founding member for ₦10,000 a month.",
+   "sub": "Pro is normally ₦15,000. The first 30 people keep ₦10,000 for as long as they stay.",
+   "steps": [
+    "Start free. No card needed.",
+    "When you’re ready for Pro, enter the code **FOUNDING MEMBER**.",
+    "Need a hand? Reply to this email and I’ll help you set up."
+   ],
+   "cta": "Start free",
+   "end": "Are you still shooting? Reply and tell me what you’re working on. I’d love to know."
+  }
+ },
  "abidjan": {
   "lang": "fr",
   "subject": "Ça fait longtemps",
@@ -78,7 +116,7 @@ export const STUDENTS: Record<string, Design> = {
    ],
    "tag": "Pour mes anciens élèves",
    "h2": "Devenez membre fondateur pour 4 500 F CFA par mois.",
-   "sub": "Le forfait Pro coûte normalement 6 700 F CFA. Les 30 premiers gardent le tarif fondateur tant qu’ils restent. Montants au taux du jour, paiement en nairas.",
+   "sub": "Le forfait Pro coûte normalement 6 700 F CFA. Les 30 premiers gardent le tarif fondateur tant qu’ils restent. Montants au taux du jour, paiement en dollars américains, par carte.",
    "steps": [
     "Commencez gratuitement, sans carte.",
     "Quand vous serez prêt(e) pour Pro, entrez le code **FOUNDING MEMBER**.",
@@ -116,7 +154,7 @@ export const STUDENTS: Record<string, Design> = {
    ],
    "tag": "For my past students",
    "h2": "Become a founding member for $8 a month.",
-   "sub": "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in naira.",
+   "sub": "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in US dollars by card.",
    "steps": [
     "Start free. No card needed.",
     "When you’re ready for Pro, enter the code **FOUNDING MEMBER**.",
@@ -154,7 +192,7 @@ export const STUDENTS: Record<string, Design> = {
    ],
    "tag": "For my past students",
    "h2": "Become a founding member for $8 a month.",
-   "sub": "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in naira.",
+   "sub": "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in US dollars by card.",
    "steps": [
     "Start free. No card needed.",
     "When you’re ready for Pro, enter the code **FOUNDING MEMBER**.",

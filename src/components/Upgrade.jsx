@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useData } from "../lib/data";
 import { PLANS, TRIAL_DAYS, YEARLY_OFF, daysLeft, rank, requestUpgrade, startTrial, waitForPaidPlan } from "../lib/plan";
-import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, claimFounding, confirmPayment, confirmUntilPaid, convert, fmtPrice, foundingNgn, loadFounding, loadPayments, loadPricing, payForPlan, payForStorage, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
+import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, claimFounding, confirmPayment, confirmUntilPaid, convert, fmtPrice, foundingNgn, loadFounding, loadPayments, loadPricing, payForPlan, payIn, payForStorage, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
 import { money } from "../lib/format";
 import { locale, tx, txn } from "../lib/i18n";
 import { supabase } from "../supabase";
@@ -57,6 +57,8 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
   const next = subscribed && studio.plan_next && studio.plan_next !== plan.plan ? studio.plan_next : null;
   const renewDate = plan.until ? longDate(plan.until) : "";
   const show = pricing && (cur === "NGN" || Number(pricing.rates?.[cur]) > 0) ? cur : "NGN"; // no rate saved yet: naira
+  // Prices shown in £, $, € or CFA are paid in dollars at checkout; naira prices in naira. They can still switch by hand.
+  useEffect(() => { setPay(payIn(show, pricing?.usd_enabled)); setAuto(false); }, [show, pricing?.usd_enabled]);
 
   const amount = (key, cyc = cycle) => {
     if (!pricing) return null;
@@ -263,7 +265,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
         );
       })}
     </div>
-    {show !== "NGN" && <p className="sub plan-cur-note">{tx("Prices in {c} use today's exchange rate. You pay in naira, or US dollars where offered.", { c: CURRENCY_LABEL[show] })}</p>}
+    {show !== "NGN" && <p className="sub plan-cur-note">{pricing?.usd_enabled ? (show === "USD" ? tx("Prices use today's exchange rate. You pay in US dollars, by card.") : tx("Prices in {c} use today's exchange rate. At checkout you pay in US dollars, by card.", { c: CURRENCY_LABEL[show] })) : tx("Prices in {c} use today's exchange rate. You pay in naira.", { c: CURRENCY_LABEL[show] })}</p>}
     </>
   );
 }
@@ -479,8 +481,9 @@ export function SideStorage({ plan, refresh }) {
   );
 }
 
-// Settings › Plan: how much gallery space is used, and extra storage (250 GB for ₦7,500 a month, paid with Bachs one month at a time)
+// Settings › Plan: how much gallery space is used, and extra storage (250 GB for ₦7,500 a month or the same in dollars, paid with Bachs one month at a time)
 export function StorageCard({ plan }) {
+  const { studio } = useData();
   const toast = useToast();
   const [q, setQ] = useState(null);
   const [extra, setExtra] = useState(null); // the studio's extra storage, while it lasts
@@ -492,18 +495,21 @@ export function StorageCard({ plan }) {
       .then(({ data }) => setExtra(data?.[0] || null)).catch(() => {});
   };
   useEffect(load, [plan.plan, plan.status]);
-  useEffect(() => { loadPricing().then((p) => p?.addon && setOffer(p.addon)); }, []);
+  const [pricing, setPricing] = useState(null);
+  useEffect(() => { loadPricing().then((p) => { setPricing(p); if (p?.addon) setOffer(p.addon); }); }, []);
   // Back from the Bachs page (?paid=storage): ask Bachs, then show the new space
   useEffect(() => {
     if (new URLSearchParams(location.search).get("paid") !== "storage") return;
     confirmUntilPaid().then(() => { load(); toast(tx("Payment received. Your extra space is ready."), true); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const paid = plan.plan !== "free" && plan.status !== "trialing";
-  const price = fmtPrice(offer.price_ngn, "NGN");
+  // The same rule as the plans: naira studios pay in naira, everyone else in dollars
+  const usd = payIn(studio.home_currency || "NGN", pricing?.usd_enabled) === "USD" ? convert(offer.price_ngn, "USD", pricing.rates, pricing.buffer_pct) : null;
+  const payCur = usd ? "USD" : "NGN", price = fmtPrice(usd || offer.price_ngn, payCur);
   const buy = async () => {
     setBusy("buy");
     try {
-      const how = await payForStorage({
+      const how = await payForStorage(payCur, {
         completed: async () => {
           setBusy("confirming");
           await confirmUntilPaid();

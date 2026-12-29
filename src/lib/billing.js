@@ -1,7 +1,7 @@
 // Paying Jovita for Pro or Studio with Bachs (update 45). The price maths is shared with the server functions and the
 // tests (supabase/functions/_shared/billing.ts), so the app always shows what the server will charge.
 import { supabase } from "../supabase";
-export { DISPLAY_CURRENCIES, baseNgn, convert, foundingNgn, priceIn, roundUp } from "../../supabase/functions/_shared/billing.ts";
+export { DISPLAY_CURRENCIES, baseNgn, convert, foundingNgn, payIn, priceIn, roundUp } from "../../supabase/functions/_shared/billing.ts";
 
 // Naira prices, today's saved rates, the buffer, offers, and whether USD can be paid (null when offline / before update 45)
 export async function loadPricing() {
@@ -69,8 +69,8 @@ function loadBachs() {
 export async function payForPlan(plan, cycle, currency = "NGN", autoRenew = false, on = {}) {
   return openCheckout(await call({ action: "checkout", plan, cycle, currency, auto_renew: autoRenew }), on);
 }
-// One month of extra storage (250 GB for ₦7,500), paid in Bachs' pop-up like the plans
-export const payForStorage = async (on = {}) => openCheckout(await call({ action: "addon" }), on);
+// One month of extra storage (250 GB for ₦7,500, or the same in dollars), paid in Bachs' pop-up like the plans
+export const payForStorage = async (currency = "NGN", on = {}) => openCheckout(await call({ action: "addon", currency }), on);
 
 async function openCheckout(r, on) {
   if (!r?.url) throw new Error("Couldn't open the payment page");

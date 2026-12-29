@@ -13,6 +13,8 @@ export type Pricing = {
 };
 export const DISPLAY_CURRENCIES = ["NGN", "GBP", "USD", "EUR", "XOF"];
 export const PAY_CURRENCIES = ["NGN", "USD"]; // what Bachs is asked to charge
+// Naira prices are paid in naira; every other currency is paid in US dollars, once Bachs has switched dollars on
+export const payIn = (shown: string, usdEnabled: unknown) => (shown !== "NGN" && usdEnabled ? "USD" : "NGN");
 export const RANK: Record<string, number> = { free: 0, pro: 1, studio: 2 };
 export const MIN_CHARGE: Record<string, number> = { NGN: 100, USD: 1 }; // Bachs' smallest payment in each currency
 export const CYCLE_DAYS: Record<string, number> = { month: 30, year: 365 };

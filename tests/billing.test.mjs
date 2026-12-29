@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import {
-  afterCredit, baseNgn, bonusDays, convert, creditFor, foundingNgn, freshEnough, isPaid, kindOf, newReference, offerNgn, parseSignature,
+  afterCredit, baseNgn, bonusDays, convert, creditFor, foundingNgn, freshEnough, isPaid, kindOf, newReference, offerNgn, parseSignature, payIn,
   priceIn, reminderStage, roundUp, sameHex, signedText,
 } from "../supabase/functions/_shared/billing.ts";
 
@@ -126,4 +126,10 @@ test("founding members pay ₦10,000 for Pro monthly only, and never more than t
   assert.equal(foundingNgn(30000, 10000, "studio", "month"), 30000);
   assert.equal(foundingNgn(15000, null, "pro", "month"), 15000);
   assert.equal(foundingNgn(9000, 10000, "pro", "month"), 9000);
+});
+
+test("naira is paid in naira, everything else in dollars once Bachs allows it", () => {
+  assert.equal(payIn("NGN", true), "NGN");
+  for (const c of ["USD", "GBP", "EUR", "XOF"]) { assert.equal(payIn(c, true), "USD"); assert.equal(payIn(c, false), "NGN"); }
+  assert.equal(convert(7500, "USD", pricing.rates, 0), 6);
 });

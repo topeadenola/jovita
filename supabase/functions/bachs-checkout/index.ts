@@ -134,20 +134,24 @@ Deno.serve(async (req) => {
       return json({ url, reference });
     }
 
-    // Extra storage: one month at a time, in naira, paid plans only
+    // Extra storage: one month at a time, in naira or dollars, paid plans only
     if (b.action === "addon") {
       if (s.plan === "free" || s.plan_status === "trialing") return json({ error: "Extra storage can be added once you're on a paid plan." }, 400);
       const pricing = await rpc("billing_pricing");
-      const price = Number(pricing?.addon?.price_ngn) || 7500, gb = Number(pricing?.addon?.gb) || 250;
+      const ngn = Number(pricing?.addon?.price_ngn) || 7500, gb = Number(pricing?.addon?.gb) || 250;
+      const currency = b.currency === "USD" ? "USD" : "NGN";
+      if (currency === "USD" && !pricing?.usd_enabled) throw new Error("Paying in US dollars isn't available yet. Please pay in naira.");
+      const price = convert(ngn, currency, pricing?.rates, pricing?.buffer_pct);
+      if (!price) throw new Error("Today's dollar rate isn't saved yet. Please pay in naira.");
       const reference = `JV-${s.id.replace(/-/g, "").slice(0, 8).toUpperCase()}-XS-${Date.now().toString(36).toUpperCase()}`;
       await db("billing_checkouts", { method: "POST", prefer: "return=minimal", body: JSON.stringify({
-        reference, studio_id: s.id, user_id: user.id, plan: "storage", cycle: "month", currency: "NGN", amount: price, credit: 0, bonus_days: 0, auto_renew: false, kind: "addon",
+        reference, studio_id: s.id, user_id: user.id, plan: "storage", cycle: "month", currency, amount: price, credit: 0, bonus_days: 0, auto_renew: false, kind: "addon",
       }) });
       const back = `${APP_URL()}/settings?tab=plan`;
       const chk = await bachs("POST", "/v1/checkout-sessions", {
         customer: { email: user.email, name: String(s.owner_first_name || s.name || "").slice(0, 100) || undefined },
         reference, metadata: { app: "jovita", studio_id: s.id, plan: "storage", gb, reference },
-        pricing: { currency: "NGN", amount: price.toFixed(2) }, success_url: `${back}&paid=storage`, cancel_url: back, expires_in_minutes: 60,
+        pricing: { currency, amount: price.toFixed(2) }, success_url: `${back}&paid=storage`, cancel_url: back, expires_in_minutes: 60,
       }, `jovita-checkout-${reference}`);
       const url = String(chk?.checkout_url || "");
       if (!url) throw new Error("Bachs didn't return a payment page.");

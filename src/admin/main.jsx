@@ -14,7 +14,7 @@ import { WhatsApp } from "./WhatsApp";
 import "./admin.css";
 import Turnstile, { TURNSTILE_SITE_KEY } from "../components/Turnstile";
 
-const NAV = [["overview", "Overview", "home"], ["studios", "Studios", "users"], ["revenue", "Revenue", "wallet"], ["payments", "Payments", "wallet"], ["gifts", "Gift access", "gift"], ["activity", "Activity", "pulse"], ["announcements", "Announcements", "mega"], ["emails", "Emails", "send"], ["whatsapp", "WhatsApp", "chat"], ["spotlight", "Spotlight", "image"], ["milestones", "Milestones", "trophy"], ["settings", "Settings", "settings"]];
+const NAV = [["overview", "Overview", "home"], ["studios", "Studios", "users"], ["revenue", "Revenue", "wallet"], ["payments", "Payments", "wallet"], ["gifts", "Gift access", "gift"], ["activity", "Activity", "pulse"], ["announcements", "Announcements", "mega"], ["emails", "Emails", "send"], ["whatsapp", "WhatsApp", "whatsapp"], ["spotlight", "Spotlight", "image"], ["milestones", "Milestones", "trophy"], ["settings", "Settings", "settings"]];
 const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
 const NOTE_ICON = { trial: "trophy", upgrade_request: "up", downgrade_request: "down", signup: "users", upgrade: "up", downgrade: "down", cancel: "down", payment_failed: "alert", milestone: "trophy" };
 

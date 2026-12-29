@@ -11,7 +11,7 @@
 // Deploy with verify_jwt off (pg_cron calls it): supabase functions deploy billing-daily --no-verify-jwt
 
 import { APP_URL, PLAN_NAME, bachs, bachsMode, db, emailShell, fmtDate, fmtMoney, ownerEmail, para, rpc, sendMail } from "../_shared/bachs.ts";
-import { type Pricing, baseNgn, foundingNgn, reminderStage } from "../_shared/billing.ts";
+import { type Pricing, baseNgn, convert, foundingNgn, reminderStage } from "../_shared/billing.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
@@ -53,11 +53,11 @@ async function claim(studioId: string, until: string, stage: number) {
   return Array.isArray(r) && r.length > 0;
 }
 
-function reminderEmail(o: { first: string; plan: string; next: string; cycle: string; stage: number; until: string; graceEnd: Date; price: number }) {
+function reminderEmail(o: { first: string; plan: string; next: string; cycle: string; stage: number; until: string; graceEnd: Date; price: number; cur: string }) {
   const plan = PLAN_NAME[o.plan], next = PLAN_NAME[o.next] || plan;
-  const pay = { href: `${APP_URL()}/settings?tab=plan&renew=1`, text: `Pay ${fmtMoney(o.price, "NGN")} to keep ${next}` };
+  const pay = { href: `${APP_URL()}/settings?tab=plan&renew=1`, text: `Pay ${fmtMoney(o.price, o.cur)} to keep ${next}` };
   if (o.stage === 7) return { subject: `Your Jovita ${plan} ends on ${fmtDate(o.until)}`, html: emailShell({ eyebrow: "Renewal reminder", title: `Hi ${o.first}, a week left on ${plan}`,
-    body: para(`Your ${plan} plan is paid until <b>${fmtDate(o.until)}</b>. Nothing is charged automatically: pay when you're ready to keep it going.`) + para(`${next}, ${o.cycle === "year" ? "one year" : "one month"}: <b>${fmtMoney(o.price, "NGN")}</b>. Your new period starts when the current one ends, so you lose nothing by paying early.`), button: pay }) };
+    body: para(`Your ${plan} plan is paid until <b>${fmtDate(o.until)}</b>. Nothing is charged automatically: pay when you're ready to keep it going.`) + para(`${next}, ${o.cycle === "year" ? "one year" : "one month"}: <b>${fmtMoney(o.price, o.cur)}</b>. Your new period starts when the current one ends, so you lose nothing by paying early.`), button: pay }) };
   if (o.stage === 1) return { subject: `Last day of your Jovita ${plan}`, html: emailShell({ eyebrow: "Renewal reminder", title: `Hi ${o.first}, your ${plan} ends tomorrow`,
     body: para(`Your ${plan} plan ends on <b>${fmtDate(o.until)}</b>. Pay now to keep your logo on client pages, Ask Jovita and your storage.`), button: pay }) };
   if (o.stage === 0) return { subject: `Your Jovita ${plan} has ended: 3 days to renew`, html: emailShell({ eyebrow: "Plan ended", title: `Hi ${o.first}, you've got until ${fmtDate(o.graceEnd)}`,
@@ -108,8 +108,12 @@ Deno.serve(async () => {
     const next = s.plan_next && s.plan_next !== "free" ? s.plan_next : s.plan;
     const cycle = s.plan_cycle || "month";
     const founding = next === "pro" && cycle === "month" ? await rpc("founding_price", { p_studio: s.id }).catch(() => null) : null;
+    // The price in the currency they last paid
+    const ngn = Number(foundingNgn(baseNgn(pricing, next, cycle, false), founding, next, cycle) || 0);
+    const [last] = pricing.usd_enabled ? await db(`billing_payments?studio_id=eq.${s.id}&status=eq.paid&plan=neq.storage&order=paid_at.desc&limit=1&select=currency`) : [];
+    const usd = last?.currency === "USD" ? convert(ngn, "USD", pricing.rates, pricing.buffer_pct) : null;
     const m = reminderEmail({ first: String(s.owner_first_name || "there").split(" ")[0], plan: s.plan, next, cycle, stage, until: s.plan_until,
-      graceEnd: new Date(new Date(s.plan_until).getTime() + grace * 864e5), price: Number(foundingNgn(baseNgn(pricing, next, cycle, false), founding, next, cycle) || 0) });
+      graceEnd: new Date(new Date(s.plan_until).getTime() + grace * 864e5), price: usd || ngn, cur: usd ? "USD" : "NGN" });
     try { await sendMail(to, s.owner_first_name, m.subject, m.html); sent++; } catch (e) { console.error("billing reminder", s.id, String((e as Error).message)); }
   }
   return json({ ok: true, ...out, checked: studios.length, sent, ended });

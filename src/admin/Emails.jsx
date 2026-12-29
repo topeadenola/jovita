@@ -6,7 +6,7 @@ import { ZONE, date, forInput, tomorrow, when } from "./util";
 // The same code that builds the real email, so the preview is exactly what gets sent
 import { STUDENTS, build, problem } from "../../supabase/functions/newsletter/build.ts";
 
-const DESIGNS = [["news", "Newsletter"], ["lagos", "Past students, Lagos"], ["abidjan", "Past students, Abidjan (French)"], ["ghana", "Past students, Ghana"], ["tanzania", "Past students, Tanzania"]];
+const DESIGNS = [["news", "Newsletter"], ["lagos", "Past students, Lagos"], ["abuja", "Past students, Abuja"], ["abidjan", "Past students, Abidjan (French)"], ["ghana", "Past students, Ghana"], ["tanzania", "Past students, Tanzania"]];
 const isStudents = (d) => !!STUDENTS[d];
 // What you've typed is kept in this browser until it's sent, one copy per design
 const DRAFT = "jhq-email-";
