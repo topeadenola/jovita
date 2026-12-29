@@ -1,6 +1,6 @@
 // Turns a newsletter and a person into the finished email. No network, so it can be tested, and HQ uses the very same code
 // for its preview: what you see there is what gets sent.
-import { BUTTON, END, ITEMS, LEAD, LIST, OFFER, PARA, SHELL, STEP, STUDENTS, type Words } from "./templates.ts";
+import { BUTTON, END, ITEMS, LEAD, LIST, OFFER, PARA, PHOTO, SHELL, STEP, STUDENTS, type Words } from "./templates.ts";
 export { STUDENTS };
 
 // body: the message for the Newsletter design; for the past-student designs, the edited words as JSON (empty means the originals)
@@ -51,9 +51,12 @@ export function build(l: Letter, audience: string, first: string, links: Links) 
   const paras = (s: string) => s.replace(/\r/g, "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => PARA.replace("%%", () => rich(p))).join("");
   const v: Record<string, string> = { LANG: base.lang, TITLE: esc(plainName(l.subject)), SIGN: base.sign, ROLE: base.role, UN: base.un, UNSUB: esc(links.unsub) };
   if (d) {
-    const w = wordsOf(l), items = w.items.map((x, i) => (x[0] || x[1] ? fill(ITEMS[i], { T: rich(x[0]), D: rich(x[1]) }) : "")).join("");
+    // The class photo goes after the greeting and the first paragraph
+    const w = wordsOf(l), ph = d.photo ? fill(PHOTO, { F: d.photo[0], C: esc(d.photo[1]), A: esc(d.photo[2]) }) : "";
+    const cut = w.body.replace(/\r/g, "").trim().split(/\n\s*\n/), top = cut.slice(0, 2).join("\n\n"), rest = cut.slice(2).join("\n\n");
+    const items = w.items.map((x, i) => (x[0] || x[1] ? fill(ITEMS[i], { T: rich(x[0]), D: rich(x[1]) }) : "")).join("");
     Object.assign(v, {
-      H1: rich(w.h1), BODY: paras(w.body), FOOT: d.foot, LEADP: w.lead ? fill(LEAD, { LEAD: rich(w.lead) }) : "", ENDP: w.end ? fill(END, { END: rich(w.end) }) : "",
+      H1: rich(w.h1), BODY: paras(top) + ph + paras(rest), FOOT: d.foot, LEADP: w.lead ? fill(LEAD, { LEAD: rich(w.lead) }) : "", ENDP: w.end ? fill(END, { END: rich(w.end) }) : "",
       LIST: items ? fill(LIST, { ITEMS: items }) : "",
       OFFER: w.h2 ? fill(OFFER, { TAG: rich(w.tag), H2: rich(w.h2), SUB: rich(w.sub), CTA: esc(w.cta), STEPS: w.steps.map((s, i) => fill(STEP, { N: String(i + 1), T: rich(s) })).join("") }) : "",
     });

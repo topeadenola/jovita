@@ -1,8 +1,10 @@
 // The email designs, as approved, with every sentence pulled out so HQ can edit it. %%NAMES%% are filled in by build.ts.
 // Generated from the design script. The words below are the starting point; HQ sends its edited copy with each email.
 export type Words = { h1: string; body: string; lead: string; items: string[][]; tag: string; h2: string; sub: string; steps: string[]; cta: string; end: string };
-export type Design = { lang: string; subject: string; name: string; sign: string; role: string; foot: string; un: string; content: Words };
+export type Design = { lang: string; subject: string; name: string; sign: string; role: string; foot: string; un: string; photo?: string[]; content: Words };
 export const PARA = "<p style=\"margin:0 0 18px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">%%</p>";
+// A photo from that city's class, after the opening lines: [file, caption, what it shows]
+export const PHOTO = "<img src=\"https://getjovita.com/email/%%F%%\" width=\"520\" alt=\"%%A%%\" style=\"display:block;border:0;width:100%;max-width:520px;height:auto;margin:6px 0 10px;font:400 15px/1.5 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\"><p style=\"margin:0 0 24px;font:400 14px/1.5 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#5C5C63\">%%C%%</p>";
 export const LEAD = "<p style=\"margin:0 0 22px;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">%%LEAD%%</p>";
 export const END = "<p style=\"margin:0 0 0;font:400 17px/1.65 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#3A3A40\">%%END%%</p>";
 export const STEP = "<tr><td valign=\"top\" style=\"vertical-align:top;width:10px;padding:0 24px 12px 0;font:700 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">%%N%%</td><td style=\"padding:0 0 12px;font:400 16px/1.55 Figtree,'Segoe UI',Helvetica,Arial,sans-serif;color:#261433\">%%T%%</td></tr>";
@@ -58,6 +60,7 @@ export const STUDENTS: Record<string, Design> = {
   "role": "Photographer and founder, Jovita",
   "foot": "You’re getting this because you signed up for my free photography class in Abuja in June 2018. Not for you?",
   "un": "Unsubscribe",
+  "photo": ["class-abuja.jpg", "Abuja, June 2018", "Students with their cameras at the Abuja class"],
   "content": {
    "h1": "It’s been a while.",
    "body": "Hi {first name},\n\nYou signed up for my free photography class in Abuja in June 2018. I’m Tope, and I still think about those classes.\n\nWe talked about light, posing and cameras. We never got to the harder part: sending quotes, chasing payments, and delivering photos without losing anyone.\n\nSo I built something for it. It’s called Jovita, and it’s the tool I wish I had when I started.",
@@ -96,6 +99,7 @@ export const STUDENTS: Record<string, Design> = {
   "role": "Photographe et fondateur de Jovita",
   "foot": "Vous recevez cet e-mail car vous vous étiez inscrit(e) à mon cours de photo gratuit à Abidjan en janvier 2019. Pas pour vous ?",
   "un": "Se désabonner",
+  "photo": ["class-abidjan.jpg", "Abidjan, janvier 2019", "Photo de groupe du cours à Abidjan"],
   "content": {
    "h1": "Ça fait longtemps.",
    "body": "Bonjour {first name},\n\nVous vous étiez inscrit(e) à mon cours de photo gratuit à Abidjan, en janvier 2019. Je suis Tope, et je pense encore à ces cours.\n\nOn a parlé de lumière, de poses et d’appareils photo. On n’a jamais abordé le plus difficile : envoyer un devis, se faire payer et livrer les photos sans perdre personne.\n\nAlors j’ai créé un outil pour ça. Il s’appelle Jovita, et c’est celui que j’aurais voulu avoir à mes débuts. Il existe en français.",
@@ -134,6 +138,7 @@ export const STUDENTS: Record<string, Design> = {
   "role": "Photographer and founder, Jovita",
   "foot": "You’re getting this because you signed up for my free photography class in Ghana in August 2018. Not for you?",
   "un": "Unsubscribe",
+  "photo": ["class-ghana.jpg", "Ghana, August 2018", "Group photo from the class in Ghana"],
   "content": {
    "h1": "It’s been a while.",
    "body": "Hi {first name},\n\nYou signed up for my free photography class in Ghana in August 2018. I’m Tope, and I still think about those classes.\n\nWe talked about light, posing and cameras. We never got to the harder part: sending quotes, chasing payments, and delivering photos without losing anyone.\n\nSo I built something for it. It’s called Jovita, and it’s the tool I wish I had when I started.",
@@ -172,6 +177,7 @@ export const STUDENTS: Record<string, Design> = {
   "role": "Photographer and founder, Jovita",
   "foot": "You’re getting this because you signed up for my free photography class in Tanzania in October 2018. Not for you?",
   "un": "Unsubscribe",
+  "photo": ["class-tanzania.jpg", "Tanzania, October 2018", "Group photo from the class in Tanzania"],
   "content": {
    "h1": "It’s been a while.",
    "body": "Hi {first name},\n\nYou signed up for my free photography class in Tanzania in October 2018. I’m Tope, and I still think about those classes.\n\nWe talked about light, posing and cameras. We never got to the harder part: sending quotes, chasing payments, and delivering photos without losing anyone.\n\nSo I built something for it. It’s called Jovita, and it’s the tool I wish I had when I started.",
