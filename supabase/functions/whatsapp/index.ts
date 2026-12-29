@@ -87,16 +87,28 @@ const template = async (id: unknown) => {
   if (t.status !== "APPROVED") throw new Plain("Meta hasn't approved this message yet.");
   return t as Template;
 };
-const payload = (t: Template, to: string, name: string, row: string) => ({
+// A "Copy offer code" button can be added in Meta after HQ made the message. Meta then refuses to send unless the code
+// goes along with each one, so read the buttons as Meta has them now.
+async function codeButton(t: Template) {
+  const r = await meta(`${t.meta_id}?fields=components`);
+  if (!r.ok) throw new Plain(STOPS[r.code] || r.error);
+  const buttons: any[] = (r.body?.components || []).find((c: any) => c.type === "BUTTONS")?.buttons || [], i = buttons.findIndex((b) => b.type === "COPY_CODE");
+  if (i < 0) return [];
+  const code = String([buttons[i].example].flat()[0] || "").trim();
+  if (!code) throw new Plain("Meta has a Copy code button on this message but no code. Add the code in WhatsApp Manager.");
+  return [{ type: "button", sub_type: "copy_code", index: i, parameters: [{ type: "coupon_code", coupon_code: code }] }];
+}
+const payload = (t: Template, to: string, name: string, row: string, extra: unknown[]) => ({
   messaging_product: "whatsapp", to, type: "template", biz_opaque_callback_data: row,
   template: { name: t.meta_name, language: { code: "en" }, components: [
     ...(t.image ? [{ type: "header", parameters: [{ type: "image", image: { link: t.image } }] }] : []),
     ...(usesName(t.body) ? [{ type: "body", parameters: [{ type: "text", text: first(name) }] }] : []),
+    ...extra,
   ] },
 });
 
 async function sendNext(broadcast: { id: string; template_id: string }, limit: number) {
-  const t = await template(broadcast.template_id), n = await number();
+  const t = await template(broadcast.template_id), n = await number(), extra = await codeButton(t); // before anyone is claimed
   const rows: { id: string; phone: string; name: string }[] = await rpc("wa_claim", { p_broadcast: broadcast.id, p_limit: limit, p_daily: n.limit });
   if (!rows.length) return { sent: 0, note: "Nobody was sent this. You've reached today's limit, or everyone on the list already has it." };
   let sent = 0, stop = "";
@@ -105,7 +117,7 @@ async function sendNext(broadcast: { id: string; template_id: string }, limit: n
     const some = rows.slice(i, i + 5);
     if (stop) { back.push(...some.map((x) => x.id)); continue; }
     await Promise.all(some.map(async (p) => {
-      const r = await post(`${n.id}/messages`, payload(t, p.phone, p.name, p.id));
+      const r = await post(`${n.id}/messages`, payload(t, p.phone, p.name, p.id, extra));
       if (r.ok) { sent++; await rpc("wa_mark", { p_id: p.id, p_wa: r.body?.messages?.[0]?.id || null, p_status: "sent" }).catch((e) => console.error(String(e))); return; }
       // Turned down before it left, so it's safe to put them back in line
       if (STOPS[r.code] && r.status && r.status < 500) { stop = STOPS[r.code]; back.push(p.id); return; }
@@ -171,16 +183,16 @@ async function act(b: any, me: { id: string; first: string }) {
   if (b.action === "test") {
     const to = clean(String(b.phone || ""), "234");
     if (!to) throw new Plain("Type your number with its country code, like +234 803 123 4567.");
-    const t = await template(b.template), n = await number(), id = crypto.randomUUID();
+    const t = await template(b.template), n = await number(), extra = await codeButton(t), id = crypto.randomUUID();
     await db("wa_messages", { method: "POST", body: JSON.stringify({ id, phone: to, name: me.first, template: true, body: fill(t.body, me.first), status: "sending", sent_at: new Date().toISOString() }) });
-    const r = await post(`${n.id}/messages`, payload(t, to, me.first, id));
+    const r = await post(`${n.id}/messages`, payload(t, to, me.first, id, extra));
     await rpc("wa_mark", { p_id: id, p_wa: r.body?.messages?.[0]?.id || null, p_status: r.ok ? "sent" : "failed", p_error: r.ok ? "" : r.error });
     if (!r.ok) throw new Plain(STOPS[r.code] || r.error);
     return { ok: true, to: `+${to}` };
   }
   if (b.action === "send") {
     const t = await template(b.template);
-    await needReplies(); await number(); // a broken key or number stops here, before anyone is lined up
+    await needReplies(); await number(); await codeButton(t); // a broken key or number stops here, before anyone is lined up
     const id = await rpc("wa_broadcast_create", { p_template: t.id, p_list: String(b.list || ""), p_by: me.id });
     return { id, ...(await sendNext({ id, template_id: t.id }, limit)) };
   }
