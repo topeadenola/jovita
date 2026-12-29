@@ -4,6 +4,7 @@
 //   test  → sends the email to the signed-in admin's own address, nobody else
 //   send  → saves it, lines everyone up, sends the first `limit` (100 at most)
 //   more  → sends the next `limit` of one already started
+// For the clock (update 57): tick → sends the scheduled email whose time has come. It takes no instructions, so it needs no sign-in.
 // For the people who got it (reached through app.getjovita.com/n/…, see worker/app.js):
 //   GET  ?open=<person>                → counts an open, returns a 1×1 picture
 //   GET  ?click=<person>&u=<url>&s=<sig> → counts a click, then goes to the link. Only links we signed; anything else goes home.
@@ -87,6 +88,21 @@ async function sendNext(letter: any, limit: number) {
   return { sent: people.length };
 }
 
+// A scheduled email: 20 first, then the rest, up to 80 in any 24 hours. Stops if too many of the first ones bounce.
+async function tick() {
+  const s = await rpc("newsletter_due", {});
+  if (!s) return;
+  const next = (problem = "") => rpc("newsletter_next", { p_id: s.id, p_problem: problem });
+  const wrong = problem(s, s.audience, true);
+  if (wrong) return await next(wrong);
+  if (s.bad >= 4 && s.bad * 5 >= s.sent) return await next(`HQ stopped after ${s.sent} because ${s.bad} bounced. Too many bounces can send Jovita's emails to spam.`);
+  if (s.room < 1) return await next();
+  const id = await rpc("newsletter_start", { p_id: s.id });
+  if (!id) return; // stopped in HQ a moment ago
+  try { await sendNext({ ...s, id }, Math.min(s.sent ? 100 : 20, s.room)); await next(); }
+  catch (e) { const m = String((e as Error)?.message || e); console.error(m); await next(m.startsWith("db ") ? "Something went wrong while sending. Use Send to the next people under Sent." : m); }
+}
+
 async function webhook(req: Request) {
   const secret = env("RESEND_WEBHOOK_SECRET"), id = req.headers.get("svix-id") || "", ts = req.headers.get("svix-timestamp") || "", raw = await req.text();
   if (!secret || !id || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return json({ error: "no" }, 401);
@@ -125,10 +141,11 @@ Deno.serve(async (req) => {
     if (un !== null) { if (!UUID.test(un)) return json({ error: "Not found" }, 404); await rpc("newsletter_mark", { p_person: un, p_kind: "unsubscribe" }); return json({ ok: true }); }
     if (req.headers.get("svix-id")) return await webhook(req);
 
+    const b = await req.json().catch(() => ({}));
+    if (b?.action === "tick") { await tick(); return json({ ok: true }); }
     const me = await admin(req);
     if (!me) return json({ error: "Sign in to HQ again." }, 401);
     if (!env("RESEND_API_KEY")) return json({ error: "Email isn't set up (no RESEND_API_KEY)." }, 500);
-    const b = await req.json().catch(() => ({}));
     const limit = Math.min(100, Math.max(1, Math.floor(Number(b.limit) || 0)));
     if (b.action === "more") {
       if (!UUID.test(String(b.id))) return json({ error: "Not found" }, 404);

@@ -81,7 +81,7 @@ async function number() {
   return { id: String(n.id), shown: String(n.display_phone_number || ""), name: String(n.verified_name || ""), status: String(n.status || ""), name_status: String(n.name_status || ""), quality: String(n.quality_rating || ""), limit };
 }
 
-type Template = { id: string; name: string; meta_name: string; meta_id: string | null; body: string; image: string; button_text: string; button_url: string; status: string };
+type Template = { id: string; name: string; meta_name: string; meta_id: string | null; body: string; image: string; button_text: string; button_url: string; status: string; language?: string };
 const template = async (id: unknown) => {
   const [t] = UUID.test(String(id)) ? await db(`wa_templates?id=eq.${id}&select=*`) : [];
   if (!t) throw new Plain("Choose a message first.");
@@ -101,9 +101,9 @@ async function codeButton(t: Template) {
 }
 const payload = (t: Template, to: string, name: string, row: string, extra: unknown[]) => ({
   messaging_product: "whatsapp", to, type: "template", biz_opaque_callback_data: row,
-  template: { name: t.meta_name, language: { code: "en" }, components: [
+  template: { name: t.meta_name, language: { code: t.language || "en" }, components: [
     ...(t.image ? [{ type: "header", parameters: [{ type: "image", image: { link: t.image } }] }] : []),
-    ...(usesName(t.body) ? [{ type: "body", parameters: [{ type: "text", text: first(name) }] }] : []),
+    ...(usesName(t.body) ? [{ type: "body", parameters: [{ type: "text", text: first(name, t.language) }] }] : []),
     ...extra,
   ] },
 });
@@ -193,7 +193,7 @@ async function act(b: any, me: { id: string; first: string }) {
     return { ok: true };
   }
   if (b.action === "approve") {
-    const m = { name: String(b.name || "").trim().slice(0, 80), body: String(b.body || "").replace(/\r/g, "").trim(), image: String(b.image || ""), button_text: String(b.button_text || "").trim(), button_url: String(b.button_url || "").trim(), ...(b.offer_code ? { offer_code: String(b.offer_code).trim() } : {}) };
+    const m = { name: String(b.name || "").trim().slice(0, 80), body: String(b.body || "").replace(/\r/g, "").trim(), image: String(b.image || ""), button_text: String(b.button_text || "").trim(), button_url: String(b.button_url || "").trim(), ...(b.offer_code ? { offer_code: String(b.offer_code).trim() } : {}), ...(b.language ? { language: b.language === "fr" ? "fr" : "en" } : {}) };
     const wrong = problem(m);
     if (wrong) throw new Plain(wrong);
     const id = UUID.test(String(b.id)) ? String(b.id) : ""; // a saved draft, or one Meta turned down
@@ -208,7 +208,7 @@ async function act(b: any, me: { id: string; first: string }) {
     const to = clean(String(b.phone || ""), "234");
     if (!to) throw new Plain("Type your number with its country code, like +234 803 123 4567.");
     const t = await template(b.template), n = await number(), extra = await codeButton(t), id = crypto.randomUUID();
-    await db("wa_messages", { method: "POST", body: JSON.stringify({ id, phone: to, name: me.first, template: true, body: fill(t.body, me.first), status: "sending", sent_at: new Date().toISOString() }) });
+    await db("wa_messages", { method: "POST", body: JSON.stringify({ id, phone: to, name: me.first, template: true, body: fill(t.body, me.first, t.language), status: "sending", sent_at: new Date().toISOString() }) });
     const r = await post(`${n.id}/messages`, payload(t, to, me.first, id, extra));
     await rpc("wa_mark", { p_id: id, p_wa: r.body?.messages?.[0]?.id || null, p_status: r.ok ? "sent" : "failed", p_error: r.ok ? "" : r.error });
     if (!r.ok) throw new Plain(STOPS[r.code] || r.error);

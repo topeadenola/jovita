@@ -1,7 +1,8 @@
 // Rules shared by HQ › WhatsApp and the whatsapp function, so the page and the sender always agree.
 export const FOOTER = "Reply STOP to opt out";
+export const footer = (language?: string) => (language === "fr" ? "Répondez STOP pour ne plus en recevoir" : FOOTER);
 const NAME = /\{\s*first[ _]?name\s*\}/gi;
-export type Message = { name: string; body: string; image: string; button_text: string; button_url: string; offer_code?: string };
+export type Message = { name: string; body: string; image: string; button_text: string; button_url: string; offer_code?: string; language?: string };
 
 // What stops a message from going to Meta, in plain words. Empty when it's fine.
 export function problem(m: Message) {
@@ -20,8 +21,9 @@ export function problem(m: Message) {
   return "";
 }
 
-export const first = (name: string) => name.replace(/\s+/g, " ").trim().split(" ")[0] || "there";
-export const fill = (body: string, name: string) => body.replace(NAME, () => first(name));
+// "Hi there" and "Bonjour à vous" when we don't know their name
+export const first = (name: string, language?: string) => name.replace(/\s+/g, " ").trim().split(" ")[0] || (language === "fr" ? "à vous" : "there");
+export const fill = (body: string, name: string, language?: string) => body.replace(NAME, () => first(name, language));
 export const usesName = (body: string) => body.search(NAME) >= 0;
 
 // The message the way Meta wants it. `picture` is Meta's handle for the uploaded image.
@@ -29,11 +31,11 @@ export function toMeta(m: Message, metaName: string, picture: string) {
   const body = m.body.trim().replace(NAME, "{{1}}"), code = m.offer_code?.trim();
   const buttons = [...(m.button_text.trim() ? [{ type: "URL", text: m.button_text.trim(), url: m.button_url.trim() }] : []), ...(code ? [{ type: "COPY_CODE", example: code }] : [])];
   return {
-    name: metaName, language: "en", category: "MARKETING",
+    name: metaName, language: m.language === "fr" ? "fr" : "en", category: "MARKETING",
     components: [
       ...(picture ? [{ type: "HEADER", format: "IMAGE", example: { header_handle: [picture] } }] : []),
       { type: "BODY", text: body, ...(body.includes("{{1}}") ? { example: { body_text: [["Ama"]] } } : {}) },
-      { type: "FOOTER", text: FOOTER },
+      { type: "FOOTER", text: footer(m.language) },
       ...(buttons.length ? [{ type: "BUTTONS", buttons }] : []),
     ],
   };
@@ -45,6 +47,8 @@ export function phone(raw: string, country: string) {
   let s = raw.replace(/[^\d+]/g, "").replace(/^00/, "+");
   if (s.startsWith("+")) s = s.slice(1);
   else if (!(s.startsWith(country) && s.length === COUNTRIES.find((c) => c[0] === country)?.[2])) s = country + (country === "225" ? s : s.replace(/^0/, ""));
+  // Côte d'Ivoire went from 8 digits to 10 in January 2021: Orange numbers got 07 in front, MTN 05, Moov 01
+  if (/^225[04-9]\d{7}$/.test(s)) s = `225${"456".includes(s[4]) ? "05" : "789".includes(s[4]) ? "07" : "01"}${s.slice(3)}`;
   // "+234 0803…" is a common slip
   for (const c of ["234", "233", "255", "44"]) if (s.startsWith(c + "0")) s = c + s.slice(c.length + 1);
   const known = COUNTRIES.find((c) => s.startsWith(c[0]));

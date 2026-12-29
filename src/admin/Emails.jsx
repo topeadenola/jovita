@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import Icon from "./Icon";
-import { date } from "./util";
+import { ZONE, date, forInput, tomorrow, when } from "./util";
 // The same code that builds the real email, so the preview is exactly what gets sent
 import { STUDENTS, build, problem } from "../../supabase/functions/newsletter/build.ts";
 
@@ -10,7 +10,7 @@ const DESIGNS = [["news", "Newsletter"], ["lagos", "Past students, Lagos"], ["ab
 const isStudents = (d) => !!STUDENTS[d];
 // What you've typed is kept in this browser until it's sent, one copy per design
 const DRAFT = "jhq-email-";
-const blank = (design) => ({ design, subject: STUDENTS[design]?.subject || "", preview: "", body: "Hi {first name},\n\n", button_text: "", button_url: "", words: STUDENTS[design] ? structuredClone(STUDENTS[design].content) : null });
+const blank = (design) => ({ design, id: "", subject: STUDENTS[design]?.subject || "", preview: "", body: "Hi {first name},\n\n", button_text: "", button_url: "", words: STUDENTS[design] ? structuredClone(STUDENTS[design].content) : null });
 const draft = (design) => { try { const d = JSON.parse(localStorage.getItem(DRAFT + design)); if (d?.design === design) return { ...blank(design), ...d }; } catch { /* no draft */ } return blank(design); };
 const keep = (f) => { try { localStorage.setItem(DRAFT + f.design, JSON.stringify({ ...f, audience: undefined })); } catch { /* private window */ } };
 const drop = (design) => { try { localStorage.removeItem(DRAFT + design); } catch { /* private window */ } };
@@ -25,6 +25,11 @@ const SAMPLE = [
   { id: "a", subject: "Sample: December news", audience: "all", created_at: "2026-12-12", total: 118, sent: 118, waiting: 0, bounced: 2, opened: 83, clicked: 31, unsubscribed: 0 },
   { id: "b", subject: "Sample: Event Drop is here", audience: "paid", created_at: "2026-11-18", total: 120, sent: 80, waiting: 40, bounced: 1, opened: 48, clicked: 18, unsubscribed: 1 },
 ];
+const SAMPLE_DRAFTS = [
+  { id: "d2", subject: "Ça fait longtemps", preview: "", body: "", design: "abidjan", audience: "list:Past students, Abidjan", button_text: "", button_url: "", status: "scheduled", send_at: "2027-01-06T09:00:00Z", note: "", newsletter_id: null, people: 100, sent: 0, updated_at: "2026-12-29T10:00:00Z" },
+  { id: "d1", subject: "What's new in January", preview: "", body: "Hi {first name},\n\nHappy new year.", design: "news", audience: "all", button_text: "", button_url: "", status: "draft", send_at: null, note: "", newsletter_id: null, people: 118, sent: 0, updated_at: "2026-12-29T09:00:00Z" },
+];
+const PLAN = { draft: ["p-info", "Draft"], scheduled: ["p-good", "Scheduled"], sending: ["p-warn", "Sending"], failed: ["p-bad", "Didn't finish"] };
 const SAMPLE_PEOPLE = [["Ama", "opened", 3, "https://app.getjovita.com/events"], ["Kemi", "opened", 1], ["Daniel", "opened", 2, "https://app.getjovita.com/"], ["Grace", "sent", 0], ["Femi", "bounced", 0]]
   .map(([n, s, o, l], i) => ({ id: i, first_name: n, email: `${n.toLowerCase()}@example.com`, status: s === "opened" ? "sent" : s, sent_at: "x", opened_at: o ? "x" : null, opens: o, clicked_at: l ? "x" : null, last_link: l }));
 
@@ -123,6 +128,19 @@ function Words({ w, set }) {
   );
 }
 
+// Pick the day and time, for a new email or one already waiting
+function When({ title, count, at, setAt, busy, onCancel, onSave }) {
+  const days = Math.ceil(count / DAILY);
+  return (
+    <div className="switch" style={{ flexDirection: "column", alignItems: "stretch", width: "100%" }}>
+      <b>{title}</b>
+      <div className="field"><label htmlFor="e-at">Day and time ({ZONE} time)</label><input id="e-at" type="datetime-local" className="a-input" min={forInput(Date.now())} value={at} onChange={(x) => setAt(x.target.value)} /></div>
+      <p className="sub" style={{ margin: 0, fontSize: 14 }}>{days > 1 ? `HQ sends ${DAILY} a day, so ${people(count)} takes ${days} days.` : `It goes to ${people(count)}, 20 first and the rest a few minutes later.`} This computer can be off.</p>
+      <div className="row" style={{ gap: 10 }}><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={onCancel}>Cancel</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy} onClick={onSave}>{busy === "plan" ? "Saving…" : "Schedule it"}</button></div>
+    </div>
+  );
+}
+
 export function Emails({ ctx }) {
   const { sample } = ctx;
   const [f, setF] = useState(() => ({ ...draft("news"), audience: "all" }));
@@ -133,13 +151,18 @@ export function Emails({ ctx }) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
-  const clear = () => { setReview(null); setOk(""); setErr(""); };
+  const [saved, setSaved] = useState(null); // drafts and scheduled ones; null before update 57
+  const [kept, setKept] = useState(""); // the email as last saved, to know if anything changed
+  const [plan, setPlan] = useState(null); // "new", or the waiting email whose time is changing
+  const [at, setAt] = useState(tomorrow);
+  const clear = () => { setPlan(null); setReview(null); setOk(""); setErr(""); };
   const change = (patch) => { clear(); const next = { ...f, ...patch }; setF(next); keep(next); };
   const set = (k) => (x) => change({ [k]: x.target.value });
   const pick = (x) => { clear(); setF({ ...draft(x.target.value), audience: f.audience }); };
   const letter = useMemo(() => toLetter(f), [f]);
   const load = useCallback(async () => {
-    if (sample) { setList(SAMPLE); setAud([{ key: "all", count: 118 }, { key: "free", count: 90 }, { key: "paid", count: 28 }]); return; }
+    if (sample) { setSaved(SAMPLE_DRAFTS); setList(SAMPLE); setAud([{ key: "all", count: 118 }, { key: "free", count: 90 }, { key: "paid", count: 28 }]); return; }
+    api.emailDrafts().then(setSaved);
     try { const [l, a] = await Promise.all([api.newsletters(), api.newsletterAudiences()]); setList(l); setAud(a); }
     catch (x) { setList([]); setErr(/admin_newsletter|schema cache/i.test(x.message) ? "One step left: run update 53 in Supabase. Tests already work." : x.message); }
   }, [sample]);
@@ -152,8 +175,29 @@ export function Emails({ ctx }) {
     setBusy(name); setErr(""); setOk("");
     try { done(await api.newsletter(body)); } catch (x) { setErr(x.message); } finally { setBusy(""); if (name !== "test") load(); }
   };
+  // Drafts. `mine` is the saved draft on screen, if it can still change.
+  const mine = saved?.find((x) => x.id === f.id && x.status === "draft")?.id || null;
+  const same = !!mine && JSON.stringify(letter) === kept;
+  const run = async (name, fn) => { if (sample) return setErr("Turn off sample data to do this for real."); setBusy(name); setErr(""); setOk(""); try { setOk((await fn()) || ""); } catch (x) { setErr(x.message); } finally { setBusy(""); load(); } };
+  const store = async () => { const id = await api.emailSave(mine, letter), next = { ...f, id }; setF(next); keep(next); setKept(JSON.stringify(letter)); return id; };
+  const show = (x) => {
+    let words = null; if (isStudents(x.design)) { words = blank(x.design).words; try { words = { ...words, ...JSON.parse(x.body) }; } catch { /* the original words */ } }
+    const next = { ...blank(x.design), id: x.id, audience: x.audience, subject: x.subject, preview: x.preview, body: words ? "" : x.body, button_text: x.button_text, button_url: x.button_url, words };
+    setPlan(null); setReview(null); setF(next); keep(next); setKept(JSON.stringify(toLetter(next))); window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const edit = (x) => {
+    if (edited && !same && f.id !== x.id && !window.confirm("You haven't saved the email you're writing. Leave it?")) return;
+    if (x.status === "draft") { clear(); return show(x); }
+    if (window.confirm("Editing takes it off the schedule. Schedule it again when you're done.")) run("edit", async () => { await api.emailUnschedule(x.id); show(x); return "It's off the schedule while you edit it."; });
+  };
+  const planIt = () => run("plan", async () => {
+    const t = new Date(at); if (!at || isNaN(t)) throw new Error("Choose a day and time.");
+    await api.emailSchedule(plan === "new" ? await store() : plan.id, t.toISOString());
+    if (plan === "new") { drop(f.design); setF({ ...blank(f.design), audience: f.audience }); setKept(""); }
+    setPlan(null); return `Scheduled. It goes out ${when(t)}, ${ZONE} time.`;
+  });
   const sendNow = () => act("send", review.more ? { action: "more", id: review.more.id, limit: review.count } : { action: "send", ...letter, limit: review.count }, (r) => {
-    setOk(`Sent to ${people(r.sent)}.`); if (!review.more) { drop(f.design); setF({ ...blank(f.design), audience: f.audience }); } setReview(null);
+    setOk(`Sent to ${people(r.sent)}.`); if (!review.more) { if (mine) api.emailDelete(mine).catch(() => {}); drop(f.design); setF({ ...blank(f.design), audience: f.audience }); } setReview(null);
   });
   const more = (e) => { setOpen(null); setErr(""); setOk(""); setReview({ more: e, count: Math.min(DAILY, e.waiting) }); };
   const current = open && list?.find((x) => x.id === open);
@@ -164,7 +208,7 @@ export function Emails({ ctx }) {
     <>
       <div className="page-head"><div><p className="eyebrow">Emails</p><h1 className="h-l" style={{ marginTop: 6 }}>Send a newsletter</h1><p className="sub">Write it once, send it to the right people, and see who opened it.</p></div></div>
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", alignItems: "start" }}>
-        <form className="card" onSubmit={(x) => { x.preventDefault(); if (review) return; setErr(""); setOk(""); const wrong = problem(letter, f.audience, true); if (wrong) return setErr(wrong); if (!total) return setErr("There's nobody on that list yet."); setReview({ count: Math.min(DAILY, total) }); }} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <form className="card" onSubmit={(x) => { x.preventDefault(); if (review || plan === "new") return; setPlan(null); setErr(""); setOk(""); const wrong = problem(letter, f.audience, true); if (wrong) return setErr(wrong); if (!total) return setErr("There's nobody on that list yet."); setReview({ count: Math.min(DAILY, total) }); }} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <h2 className="h-m">New email</h2>
           <div className="row">
             <div className="field" style={{ flex: "1 1 180px" }}><label htmlFor="et">Who gets it</label><select id="et" className="a-select" value={f.audience} onChange={(x) => { clear(); setF({ ...f, audience: x.target.value }); }}>{(aud.length ? aud : [{ key: "all" }]).map((a) => <option key={a.key} value={a.key}>{whoName(a.key)}{a.count !== undefined ? ` (${a.count})` : ""}</option>)}</select></div>
@@ -181,7 +225,8 @@ export function Emails({ ctx }) {
           </>}
           {err && <p className="err" role="alert">{err}</p>}
           {ok && <p role="status" style={{ margin: 0, color: "var(--good)", fontSize: 14, fontWeight: 600 }}>{ok}</p>}
-          {review ? (
+          {plan === "new" ? <When title={`Schedule “${f.subject}” for ${whoName(f.audience)}?`} count={total} at={at} setAt={setAt} busy={busy} onCancel={() => setPlan(null)} onSave={planIt} />
+          : review ? (
             <div className="switch" style={{ flexDirection: "column", alignItems: "stretch" }}>
               <b>{review.more ? `Send “${review.more.subject}” to the next people?` : `Send “${f.subject}” to ${whoName(f.audience)}?`}</b>
               <div className="field"><label htmlFor="ec">How many to send now (of {max})</label><input id="ec" type="number" min={1} max={Math.min(100, max)} className="a-input" value={review.count} onChange={(x) => setReview({ ...review, count: x.target.value === "" ? "" : Math.max(1, Math.min(100, max, Math.floor(+x.target.value) || 1)) })} /><span className="help">Resend allows 100 emails a day. The rest wait here until you send them.</span></div>
@@ -190,6 +235,8 @@ export function Emails({ ctx }) {
           ) : (
             <div className="row" style={{ gap: 10 }}>
               <button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => act("test", { action: "test", ...letter }, (r) => setOk(`Test sent to ${r.to}.`))}><Icon name="eye" />{busy === "test" ? "Sending…" : "Send me a test"}</button>
+              {saved && <button type="button" className="a-btn a-btn-ghost" disabled={!!busy || same} onClick={() => run("save", async () => { await store(); return "Saved in your drafts."; })}>{busy === "save" ? "Saving…" : same ? "Saved" : "Save draft"}</button>}
+              {saved && <button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => { setErr(""); setOk(""); const wrong = problem(letter, f.audience, true); if (wrong) return setErr(wrong); if (!total) return setErr("There's nobody on that list yet."); setPlan("new"); }}><Icon name="clock" />Schedule</button>}
               <button className="a-btn a-btn-gold" disabled={!!busy}>Review and send</button>
               {edited && <button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => { if (!window.confirm(isStudents(f.design) ? "Undo your edits and go back to the original words?" : "Clear this email and start again?")) return; clear(); drop(f.design); setF({ ...blank(f.design), audience: f.audience }); }}>Start again</button>}
             </div>
@@ -197,6 +244,17 @@ export function Emails({ ctx }) {
         </form>
         <Preview letter={letter} />
       </div>
+        {saved?.length > 0 && <section className="card">
+          <h2 className="h-m" style={{ marginBottom: 12 }}>Drafts and scheduled</h2>
+          <ul className="offer-list" style={{ marginTop: 0 }}>{saved.map((x) => { const [c, l] = PLAN[x.status], fresh = !x.newsletter_id && x.status !== "sending"; return (
+            <li key={x.id} style={{ flexWrap: "wrap" }}><div style={{ flex: "1 1 240px" }}><b>{x.subject}</b><p className="sub" style={{ fontSize: 13 }}>{x.note || `${whoName(x.audience)} · ${people(x.people)}${x.status === "scheduled" ? ` · ${when(x.send_at)}, ${ZONE} time` : x.status === "sending" ? ` · ${x.sent} sent${x.next_at && new Date(x.next_at) - Date.now() > 36e5 ? `, the rest from ${when(x.next_at)}` : ""}` : ""}`}</p></div>
+              <span className={`pill ${c}`}>{l}</span>
+              {fresh && x.status !== "draft" && <button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => { clear(); setAt(forInput(Math.max(Date.parse(x.send_at) || 0, Date.now() + 36e5))); setPlan(x); }}>Change time</button>}
+              {fresh && <button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => edit(x)}>Edit</button>}
+              {x.status === "draft" ? <button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => window.confirm(`Delete the draft “${x.subject}”? You can't get it back.`) && run("drop", async () => { await api.emailDelete(x.id); if (f.id === x.id) { drop(f.design); setF({ ...blank(f.design), audience: f.audience }); setKept(""); } return "Draft deleted."; })}>Delete</button>
+                : <button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => (x.status === "failed" || window.confirm(x.status === "sending" ? `Stop sending “${x.subject}”? People who already got it keep it.` : `Take “${x.subject}” off the schedule? It goes back to your drafts.`)) && run("cancel", async () => { await api.emailUnschedule(x.id); return x.status === "scheduled" ? "Off the schedule. It's back in your drafts." : ""; })}>{x.status === "sending" ? "Stop" : x.status === "failed" ? "Clear" : "Cancel"}</button>}
+              {plan?.id === x.id && <When title="When should it go out?" count={x.people} at={at} setAt={setAt} busy={busy} onCancel={() => setPlan(null)} onSave={planIt} />}</li>); })}</ul>
+        </section>}
         <section className="card">
           <h2 className="h-m" style={{ marginBottom: 12 }}>Sent</h2>
           {list === null ? <p className="sub">Loading…</p> : list.length ? <ul className="offer-list" style={{ marginTop: 0 }}>{list.map((x) => (

@@ -84,3 +84,9 @@ export function download(name, text) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
+
+// Scheduling uses this computer's own clock, and says whose time that is
+export const ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop().replace(/_/g, " "); } catch { return "your"; } })();
+export const when = (iso) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+export const forInput = (x) => { const t = new Date(x); return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+export const tomorrow = () => { const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(10, 0, 0, 0); return forInput(t); };

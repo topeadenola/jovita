@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import Icon from "./Icon";
-import { ago, date } from "./util";
+import { ZONE, ago, date, forInput, tomorrow, when } from "./util";
 // The same rules the sender uses, so what HQ allows is what Meta gets
-import { COUNTRIES, FOOTER, fill, people as readPeople, problem } from "../../supabase/functions/whatsapp/words.ts";
+import { COUNTRIES, fill, footer, people as readPeople, problem } from "../../supabase/functions/whatsapp/words.ts";
 
 const TABS = [["send", "Send"], ["messages", "Messages"], ["replies", "Replies"], ["people", "People"]];
 const STATE = { DRAFT: ["p-info", "Draft"], APPROVED: ["p-good", "Approved"], PENDING: ["p-warn", "Waiting for Meta"], IN_APPEAL: ["p-warn", "Waiting for Meta"], REJECTED: ["p-bad", "Not approved"], PAUSED: ["p-bad", "Paused by Meta"], DISABLED: ["p-bad", "Switched off by Meta"] };
@@ -13,14 +13,9 @@ const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
 const count = (x) => `${x} ${x === 1 ? "person" : "people"}`;
 const usd = (x) => `$${x.toFixed(2)}`;
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
-const BLANK = { id: "", name: "", body: "Hi {first name}, it's Tope from Jovita.\n\n", image: "", button_text: "", button_url: "", offer_code: "" };
+const BLANK = { id: "", name: "", body: "Hi {first name}, it's Tope from Jovita.\n\n", image: "", button_text: "", button_url: "", offer_code: "", language: "en" };
 
 const EMPTY = JSON.stringify(BLANK);
-// Scheduling uses this computer's own clock, and says whose time that is
-const ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop().replace(/_/g, " "); } catch { return "your"; } })();
-const when = (iso) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
-const forInput = (x) => { const t = new Date(x); return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
-const tomorrow = () => { const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(10, 0, 0, 0); return forInput(t); };
 const PLAN = { scheduled: ["p-info", "Scheduled"], sending: ["p-warn", "Sending now"], failed: ["p-bad", "Didn't finish"] };
 
 const mins = (m) => new Date(Date.now() - m * 6e4).toISOString();
@@ -41,12 +36,12 @@ const SAMPLE_CHAT = { 233240000001: [[0, "Founding member offer", 1], [1, "Hi To
 const SAMPLE_WHO = [["Ama Mensah", "read"], ["Daniel Smith", "read"], ["Grace Bello", "delivered"], ["Kwame Boateng", "failed"], ["Neema Joseph", "waiting"]].map(([name, status], i) => ({ id: i, name, phone: `23324000000${i}`, status, error: status === "failed" ? "This number isn't on WhatsApp" : "" }));
 
 function Bubble({ m }) {
-  const words = fill(m.body, "Ama").split(/\*(.+?)\*/).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
+  const words = fill(m.body, "Ama", m.language).split(/\*(.+?)\*/).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
   return (
     <div style={{ maxWidth: 320, background: "#fff", borderRadius: "4px 16px 16px 16px", overflow: "hidden", boxShadow: "0 1px 3px rgba(38,20,51,.12)" }}>
       {m.image && (m.image === "sample" ? <div style={{ height: 150, background: "#E9DDFB" }} /> : <img src={m.image} alt="" style={{ display: "block", width: "100%", maxHeight: 200, objectFit: "cover" }} />)}
       <p style={{ margin: 0, padding: "12px 14px 4px", whiteSpace: "pre-wrap", fontSize: 15, lineHeight: 1.5, overflowWrap: "anywhere" }}>{words}</p>
-      <p style={{ margin: 0, padding: "0 14px 10px", fontSize: 13, color: "var(--muted)" }}>{FOOTER}</p>
+      <p style={{ margin: 0, padding: "0 14px 10px", fontSize: 13, color: "var(--muted)" }}>{footer(m.language)}</p>
       {m.button_text && <p style={{ margin: 0, padding: 12, borderTop: "1px solid var(--line)", textAlign: "center", fontWeight: 600, fontSize: 15 }}>{m.button_text}</p>}
       {m.offer_code && <p style={{ margin: 0, padding: 12, borderTop: "1px solid var(--line)", textAlign: "center", fontWeight: 600, fontSize: 15 }}>Copy offer code</p>}
     </div>
@@ -157,13 +152,14 @@ function Messages({ d, ctx, go }) {
   const [f, setF] = useState(() => ({ ...BLANK, ...store.get("jhq-wa-draft", {}) })), [ask, setAsk] = useState(false);
   const [kept, setKept] = useState(() => store.get("jhq-wa-kept", EMPTY)); // the message as last saved, to know if anything changed
   const changed = JSON.stringify(f) !== kept, drafts = Array.isArray(d.scheduled); // drafts need update 56
+  const french = ctx.sample || d.templates.some((x) => x.language); // update 57
   const load = (x) => { const y = { ...BLANK, ...x }; clear(); setAsk(false); setF(y); store.set("jhq-wa-draft", y); setKept(JSON.stringify(y)); store.set("jhq-wa-kept", JSON.stringify(y)); };
   const safe = () => !changed || window.confirm("You haven't saved the message you're writing. Leave it?");
   const file = useRef(null);
   const put = (x) => { clear(); setAsk(false); const y = { ...f, ...x }; setF(y); store.set("jhq-wa-draft", y); };
   const set = (k) => (e) => put({ [k]: e.target.value });
   const pick = (e) => { const x = e.target.files[0]; e.target.value = ""; if (!x) return; if (!/^image\/(jpeg|png)$/.test(x.type) || x.size > 5e6) return setErr("Use a JPG or PNG under 5 MB."); act("picture", async () => { put({ image: await api.waPicture(x) }); }); };
-  const use = (x, same) => { if (!safe()) return; load({ id: same ? x.id : "", name: same ? x.name : `${x.name} copy`.slice(0, 80), body: x.body, image: x.image, button_text: x.button_text, button_url: x.button_url, offer_code: x.offer_code || "" }); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const use = (x, same) => { if (!safe()) return; load({ id: same ? x.id : "", name: same ? x.name : `${x.name} copy`.slice(0, 80), body: x.body, image: x.image, button_text: x.button_text, button_url: x.button_url, offer_code: x.offer_code || "", language: x.language || "en" }); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const save = () => act("save", async () => { if (!f.name.trim()) throw new Error("Give the message a name. Only you see it."); const id = await api.waSave(f.id, f); load({ ...f, id }); return "Saved as a draft. Only you can see it."; });
   const drop = (x) => window.confirm(`Delete the draft “${x.name}”? You can't get it back.`) && act("drop", async () => { await api.waDeleteDraft(x.id); if (f.id === x.id) load(BLANK); return "Draft deleted."; });
   return (
@@ -171,16 +167,16 @@ function Messages({ d, ctx, go }) {
       <div className="grid" style={two}>
         <form className="card" style={form} onSubmit={(e) => { e.preventDefault(); clear(); const wrong = problem(f); if (wrong) return setErr(wrong); setAsk(true); }}>
           <div className="card-head" style={{ marginBottom: 0 }}><div><h2 className="h-m">{f.id ? "Edit your draft" : "Write a message"}</h2><p className="sub" style={{ fontSize: 14 }}>{drafts ? "Save it as often as you like. Meta checks it once, when you're ready." : "Meta checks every message before you can broadcast it."}</p></div>{f.id && <button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={() => safe() && load(BLANK)}>New message</button>}</div>
-          <div className="field"><label htmlFor="mn">Name, only you see this</label><input id="mn" className="a-input" maxLength={80} value={f.name} onChange={set("name")} placeholder="January news" /></div>
+          <div className="row"><div className="field" style={{ flex: "2 1 200px" }}><label htmlFor="mn">Name, only you see this</label><input id="mn" className="a-input" maxLength={80} value={f.name} onChange={set("name")} placeholder="January news" /></div>{french && <div className="field" style={{ flex: "1 1 120px" }}><label htmlFor="ml">Language</label><select id="ml" className="a-select" value={f.language} onChange={set("language")}><option value="en">English</option><option value="fr">French</option></select></div>}</div>
           <div className="field"><label htmlFor="mt">Message</label><textarea id="mt" className="a-textarea" rows={8} value={f.body} onChange={set("body")} /><span className="help">{"{first name}"} becomes each person's name. *Stars* make words bold. Say how they know you in the first line.</span></div>
           <div className="switch"><span><b>Picture at the top</b></span><button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => (f.image ? put({ image: "" }) : file.current.click())}>{busy === "picture" ? "Adding…" : f.image ? "Remove" : "Add picture"}</button><input ref={file} type="file" accept="image/jpeg,image/png" hidden onChange={pick} /></div>
           <div className="row"><div className="field" style={{ flex: "1 1 140px" }}><label htmlFor="mb">Button (optional)</label><input id="mb" className="a-input" maxLength={25} value={f.button_text} onChange={set("button_text")} placeholder="Open Jovita" /></div><div className="field" style={{ flex: "2 1 200px" }}><label htmlFor="mu">Button link</label><input id="mu" className="a-input" value={f.button_url} onChange={set("button_url")} placeholder="https://app.getjovita.com" /></div></div>
           {drafts && <div className="field"><label htmlFor="mc">Offer code (optional)</label><input id="mc" className="a-input" maxLength={20} autoComplete="off" spellCheck={false} value={f.offer_code} onChange={(e) => put({ offer_code: e.target.value.replace(/\s/g, "").toUpperCase() })} placeholder="FOUNDINGMEMBER" /><span className="help">Adds a “Copy offer code” button. Letters and numbers only.</span></div>}
           <Say err={err} ok={ok} />
-          {ask ? <Ask><b>Send “{f.name}” to Meta?</b><p className="sub" style={{ margin: 0, fontSize: 14 }}>Only Meta sees it. Nobody on your lists gets anything. You can't change the words after this, but you can write a new one.</p><div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => setAsk(false)}>Cancel</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy} onClick={() => act("approve", async () => { await api.wa({ action: "approve", ...f }); load(BLANK); return "Sent to Meta. Most answers come within a day."; })}>{busy === "approve" ? "Sending…" : "Send to Meta"}</button></div></Ask>
+          {ask ? <Ask><b>Send “{f.name}” to Meta?</b><p className="sub" style={{ margin: 0, fontSize: 14 }}>Only Meta sees it. Nobody on your lists gets anything. You can't change the words after this, but you can write a new one.</p><div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => setAsk(false)}>Cancel</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy} onClick={() => act("approve", async () => { await api.wa({ action: "approve", ...f, language: french ? f.language : undefined }); load(BLANK); return "Sent to Meta. Most answers come within a day."; })}>{busy === "approve" ? "Sending…" : "Send to Meta"}</button></div></Ask>
             : <div className="row">{drafts && <button type="button" className="a-btn a-btn-ghost" disabled={!!busy || (f.id ? !changed : JSON.stringify(f) === EMPTY)} onClick={save}>{busy === "save" ? "Saving…" : f.id && !changed ? "Saved" : "Save draft"}</button>}<button className="a-btn a-btn-gold" disabled={!!busy}>Send to Meta for approval</button></div>}
         </form>
-        <Phone m={f} note={`“${FOOTER}” is always added.`} />
+        <Phone m={f} note={`“${footer(f.language)}” is always added.`} />
       </div>
       <section className="card">
         <h2 className="h-m" style={{ marginBottom: 12 }}>Your messages</h2>

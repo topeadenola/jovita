@@ -67,6 +67,12 @@ export const api = {
     if (error) { let m = ""; try { m = (await error.context.json()).error; } catch { /* no details */ } throw new Error(m || "Couldn't reach the email service. Please try again."); }
     return data;
   },
+  // Saved and scheduled emails (update 57). Null until it has run.
+  async emailDrafts() { const { data, error } = await supabase.rpc("admin_email_drafts"); return error ? null : data; },
+  async emailSave(id, letter) { return must(await supabase.rpc("admin_email_save", { p_id: id || null, p: letter })); },
+  async emailDelete(id) { must(await supabase.rpc("admin_email_delete", { p_id: id })); },
+  async emailSchedule(id, at) { must(await supabase.rpc("admin_email_schedule", { p_id: id, p_at: at })); },
+  async emailUnschedule(id) { must(await supabase.rpc("admin_email_unschedule", { p_id: id })); },
   async whatsapp() { return must(await supabase.rpc("admin_whatsapp")); },
   async waPeople(id) { return must(await supabase.from("wa_messages").select("id, phone, name, status, error, sent_at, delivered_at, read_at").eq("broadcast_id", id).order("read_at", { ascending: false, nullsFirst: false }).order("delivered_at", { ascending: false, nullsFirst: false }).order("name").limit(1000)); },
   async waList(list) { return must(await supabase.from("wa_people").select("phone, name").eq("list", list).order("name").limit(1000)); },
