@@ -74,6 +74,11 @@ export const api = {
   async waThread(phone) { const rows = must(await supabase.from("wa_messages").select("id, incoming, body, status, created_at, template, wa_broadcasts(wa_templates(name))").eq("phone", phone).not("status", "in", "(waiting,skipped)").order("created_at", { ascending: false }).limit(60)).reverse(); supabase.rpc("admin_wa_seen", { p_phone: phone }).then(() => {}); return rows; },
   async waAddPeople(list, people) { return must(await supabase.rpc("admin_wa_add_people", { p_list: list, p_people: people })); },
   async waOptOut(phone) { must(await supabase.rpc("admin_wa_opt_out", { p_phone: phone })); },
+  // Drafts and scheduled broadcasts (update 56)
+  async waSave(id, message) { return must(await supabase.rpc("admin_wa_save", { p_id: id || null, p_message: message })); },
+  async waDeleteDraft(id) { must(await supabase.rpc("admin_wa_delete_draft", { p_id: id })); },
+  async waSchedule(id, template, list, n, at) { return must(await supabase.rpc("admin_wa_schedule", { p_id: id || null, p_template: template, p_list: list, p_count: n, p_at: at })); },
+  async waUnschedule(id) { must(await supabase.rpc("admin_wa_unschedule", { p_id: id })); },
   async waPicture(file) {
     const path = `whatsapp/${crypto.randomUUID()}.${file.type === "image/png" ? "png" : "jpg"}`;
     must(await supabase.storage.from("spotlight").upload(path, file, { contentType: file.type }));

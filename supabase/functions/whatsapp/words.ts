@@ -1,7 +1,7 @@
 // Rules shared by HQ › WhatsApp and the whatsapp function, so the page and the sender always agree.
 export const FOOTER = "Reply STOP to opt out";
 const NAME = /\{\s*first[ _]?name\s*\}/gi;
-export type Message = { name: string; body: string; image: string; button_text: string; button_url: string };
+export type Message = { name: string; body: string; image: string; button_text: string; button_url: string; offer_code?: string };
 
 // What stops a message from going to Meta, in plain words. Empty when it's fine.
 export function problem(m: Message) {
@@ -16,6 +16,7 @@ export function problem(m: Message) {
   if (!!m.button_text.trim() !== !!m.button_url.trim()) return "A button needs both words and a link.";
   if (m.button_text.trim().length > 25) return "Button words can be 25 letters at most.";
   if (m.button_url.trim() && !/^https:\/\/[^\s{}]+\.[^\s{}]+$/i.test(m.button_url.trim())) return "The button link should start with https://";
+  if (m.offer_code?.trim() && !/^[a-z0-9]{1,20}$/i.test(m.offer_code.trim())) return "An offer code can only have letters and numbers, with no spaces, 20 at most.";
   return "";
 }
 
@@ -25,14 +26,15 @@ export const usesName = (body: string) => body.search(NAME) >= 0;
 
 // The message the way Meta wants it. `picture` is Meta's handle for the uploaded image.
 export function toMeta(m: Message, metaName: string, picture: string) {
-  const body = m.body.trim().replace(NAME, "{{1}}");
+  const body = m.body.trim().replace(NAME, "{{1}}"), code = m.offer_code?.trim();
+  const buttons = [...(m.button_text.trim() ? [{ type: "URL", text: m.button_text.trim(), url: m.button_url.trim() }] : []), ...(code ? [{ type: "COPY_CODE", example: code }] : [])];
   return {
     name: metaName, language: "en", category: "MARKETING",
     components: [
       ...(picture ? [{ type: "HEADER", format: "IMAGE", example: { header_handle: [picture] } }] : []),
       { type: "BODY", text: body, ...(body.includes("{{1}}") ? { example: { body_text: [["Ama"]] } } : {}) },
       { type: "FOOTER", text: FOOTER },
-      ...(m.button_text.trim() ? [{ type: "BUTTONS", buttons: [{ type: "URL", text: m.button_text.trim(), url: m.button_url.trim() }] }] : []),
+      ...(buttons.length ? [{ type: "BUTTONS", buttons }] : []),
     ],
   };
 }

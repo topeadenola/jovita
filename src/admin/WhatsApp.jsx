@@ -7,24 +7,34 @@ import { ago, date } from "./util";
 import { COUNTRIES, FOOTER, fill, people as readPeople, problem } from "../../supabase/functions/whatsapp/words.ts";
 
 const TABS = [["send", "Send"], ["messages", "Messages"], ["replies", "Replies"], ["people", "People"]];
-const STATE = { APPROVED: ["p-good", "Approved"], PENDING: ["p-warn", "Waiting for Meta"], IN_APPEAL: ["p-warn", "Waiting for Meta"], REJECTED: ["p-bad", "Not approved"], PAUSED: ["p-bad", "Paused by Meta"], DISABLED: ["p-bad", "Switched off by Meta"] };
+const STATE = { DRAFT: ["p-info", "Draft"], APPROVED: ["p-good", "Approved"], PENDING: ["p-warn", "Waiting for Meta"], IN_APPEAL: ["p-warn", "Waiting for Meta"], REJECTED: ["p-bad", "Not approved"], PAUSED: ["p-bad", "Paused by Meta"], DISABLED: ["p-bad", "Switched off by Meta"] };
 const START = 20; // a small first send, so one bad message can't hurt the number
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
 const count = (x) => `${x} ${x === 1 ? "person" : "people"}`;
 const usd = (x) => `$${x.toFixed(2)}`;
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
-const BLANK = { name: "", body: "Hi {first name}, it's Tope from Jovita.\n\n", image: "", button_text: "", button_url: "" };
+const BLANK = { id: "", name: "", body: "Hi {first name}, it's Tope from Jovita.\n\n", image: "", button_text: "", button_url: "", offer_code: "" };
+
+const EMPTY = JSON.stringify(BLANK);
+// Scheduling uses this computer's own clock, and says whose time that is
+const ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop().replace(/_/g, " "); } catch { return "your"; } })();
+const when = (iso) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+const forInput = (x) => { const t = new Date(x); return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+const tomorrow = () => { const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(10, 0, 0, 0); return forInput(t); };
+const PLAN = { scheduled: ["p-info", "Scheduled"], sending: ["p-warn", "Sending now"], failed: ["p-bad", "Didn't finish"] };
 
 const mins = (m) => new Date(Date.now() - m * 6e4).toISOString();
 const SAMPLE = {
   used: 0, people: 234, optouts: 1,
   lists: [{ list: "Past students, Ghana", count: 39, cost: 0.88 }, { list: "Past students, Lagos", count: 107, cost: 6.63 }, { list: "Past students, Tanzania", count: 88, cost: 1.98 }],
   templates: [
-    { id: "1", name: "Founding member offer", status: "APPROVED", reason: "", image: "sample", body: "Hi {first name}, it's Tope from Jovita. You came to my photography class.\n\nThe first 30 people get Pro for ₦10,000 a month, not ₦15,000. You keep that price for as long as you stay.\n\nUse the code *FOUNDING MEMBER*.", button_text: "Start free", button_url: "https://app.getjovita.com" },
+    { id: "1", name: "Founding member offer", status: "APPROVED", reason: "", image: "sample", body: "Hi {first name}, it's Tope from Jovita. You came to my photography class.\n\nThe first 30 people get Pro for ₦10,000 a month, not ₦15,000. You keep that price for as long as you stay.\n\nUse the code *FOUNDING MEMBER*.", button_text: "Start free", button_url: "https://app.getjovita.com", offer_code: "FOUNDINGMEMBER" },
+    { id: "4", name: "February workshop", status: "DRAFT", reason: "", image: "", body: "Hi {first name}, it's Tope from Jovita.\n\nI'm planning a free online class in February.", button_text: "", button_url: "" },
     { id: "2", name: "New year check-in", status: "PENDING", reason: "", image: "", body: "Happy new year, {first name}!\n\nWhat are you shooting first this year?", button_text: "", button_url: "" },
     { id: "3", name: "Last places left", status: "REJECTED", reason: "PROMOTIONAL", image: "", body: "Hurry!!! Only a few places left.", button_text: "", button_url: "" },
   ],
   broadcasts: [{ id: "a", name: "Founding member offer", list: "Past students, Ghana", created_at: "2027-01-06", total: 39, waiting: 19, sent: 20, delivered: 19, read: 15, failed: 1 }],
+  scheduled: [{ id: "s1", template_id: "1", name: "Founding member offer", list: "Past students, Lagos", how_many: 107, send_at: "2027-01-05T09:00:00Z", status: "scheduled", note: "", broadcast_id: null }],
   threads: [{ phone: "233240000001", name: "Ama Mensah", body: "Is this for video too?", at: mins(12), fresh: 2 }, { phone: "2348030000002", name: "Daniel Smith", body: "Signed up, thank you!", at: mins(95), fresh: 0 }, { phone: "255710000003", name: "Grace Bello", body: "STOP", at: mins(1500), fresh: 0, stopped: true }],
 };
 const SAMPLE_CHAT = { 233240000001: [[0, "Founding member offer", 1], [1, "Hi Tope! I remember the class"], [1, "Is this for video too?"]], 2348030000002: [[0, "Founding member offer", 1], [1, "Signed up, thank you!"]], 255710000003: [[0, "Founding member offer", 1], [1, "STOP"]] };
@@ -38,6 +48,7 @@ function Bubble({ m }) {
       <p style={{ margin: 0, padding: "12px 14px 4px", whiteSpace: "pre-wrap", fontSize: 15, lineHeight: 1.5, overflowWrap: "anywhere" }}>{words}</p>
       <p style={{ margin: 0, padding: "0 14px 10px", fontSize: 13, color: "var(--muted)" }}>{FOOTER}</p>
       {m.button_text && <p style={{ margin: 0, padding: 12, borderTop: "1px solid var(--line)", textAlign: "center", fontWeight: 600, fontSize: 15 }}>{m.button_text}</p>}
+      {m.offer_code && <p style={{ margin: 0, padding: 12, borderTop: "1px solid var(--line)", textAlign: "center", fontWeight: 600, fontSize: 15 }}>Copy offer code</p>}
     </div>
   );
 }
@@ -68,17 +79,23 @@ function useAct({ sample, load }) {
   return { busy, err, ok, setErr, clear, act };
 }
 
+let chosen = ""; // the message picked with "Send or schedule"
 function Send({ d, line, ctx, go }) {
   const { busy, err, ok, setErr, clear, act } = useAct(ctx);
   const ready = d.templates.filter((x) => x.status === "APPROVED");
-  const [who, setWho] = useState(""), [id, setId] = useState(""), [n, setN] = useState(START), [ask, setAsk] = useState(null); // ask: "new", "test" or a started broadcast
+  const [who, setWho] = useState(""), [id, setId] = useState(() => chosen), [n, setN] = useState(START), [ask, setAsk] = useState(null); // ask: "new", "test", "plan" or a started broadcast
+  const [at, setAt] = useState(tomorrow), [plan, setPlan] = useState(null); // plan: the scheduled one being changed
   const [mine, setMine] = useState(() => store.get("jhq-wa-test", "+234 "));
   const [open, setOpen] = useState(null);
   const m = ready.find((x) => x.id === id) || ready[0], list = d.lists.find((x) => x.list === who) || d.lists[0];
   const left = Math.max(0, line.limit - d.used), more = ask?.id ? ask : null;
   const total = more ? more.waiting : list?.count || 0, max = Math.min(100, total, left);
   const now = Math.min(n || 0, max), price = more ? d.lists.find((x) => x.list === more.list) : list;
-  const change = (f) => (e) => { f(e.target.value); setAsk(null); clear(); };
+  const change = (f) => (e) => { f(e.target.value); if (ask !== "plan") setAsk(null); clear(); };
+  // A scheduled one can go to the whole list, up to Meta's limit for one day
+  const most = Math.min(total, line.limit), later = Math.min(n || 0, most);
+  const open56 = Array.isArray(d.scheduled), begin = (x) => { clear(); setPlan(x || null); if (x) { setWho(x.list); setId(x.template_id); setN(x.how_many); setAt(forInput(Math.max(Date.parse(x.send_at), Date.now() + 36e5))); window.scrollTo({ top: 0, behavior: "smooth" }); } else setN(Math.min(list?.count || 0, line.limit)); setAsk("plan"); };
+  const save = () => act("plan", async () => { const t = new Date(at); if (!at || isNaN(t)) throw new Error("Choose a day and time."); await api.waSchedule(plan?.id, m.id, list.list, later, t.toISOString()); setAsk(null); setPlan(null); setN(START); return `${plan ? "Changed" : "Scheduled"}. It goes out ${when(t)}, ${ZONE} time.`; });
   const send = () => act("send", async () => { const r = await api.wa(more ? { action: "more", id: more.id, limit: now } : { action: "send", template: m.id, list: list.list, limit: now }); setAsk(null); return [r.sent ? `Sent to ${count(r.sent)}.` : "", r.failed ? `${count(r.failed)} couldn't get it.` : "", r.note].filter(Boolean).join(" "); });
   const current = open && d.broadcasts.find((x) => x.id === open);
   if (current) return <Who b={current} sample={ctx.sample} onBack={() => setOpen(null)} />;
@@ -86,20 +103,31 @@ function Send({ d, line, ctx, go }) {
     <>
       <div className="grid" style={two}>
         <form className="card" style={form} onSubmit={(e) => { e.preventDefault(); clear(); if (ask) return; if (!m) return setErr("Write a message and get it approved first."); if (!total) return setErr("There's nobody on that list yet. Add them in People."); if (!left) return setErr("You've reached today's limit. Try again tomorrow."); setAsk("new"); }}>
-          <h2 className="h-m">New broadcast</h2>
+          <h2 className="h-m">{ask === "plan" && plan ? "Change this broadcast" : "New broadcast"}</h2>
           <div className="field"><label htmlFor="ww">Who gets it</label><select id="ww" className="a-select" value={list?.list || ""} onChange={change(setWho)}>{d.lists.length ? d.lists.map((x) => <option key={x.list} value={x.list}>{x.list} ({x.count})</option>) : <option value="">No lists yet</option>}</select><span className="help">Anyone who replied STOP is left out. Meta asks that people agreed to hear from you, and slows the number down if they report it.</span></div>
           <div className="field"><label htmlFor="wm">Message</label><select id="wm" className="a-select" value={m?.id || ""} onChange={change(setId)}>{ready.length ? ready.map((x) => <option key={x.id} value={x.id}>{x.name}</option>) : <option value="">No approved messages yet</option>}</select><span className="help">Only messages Meta has approved show here.</span></div>
           <Say err={err} ok={ok} />
           {ask === "test" ? <Ask><div className="field"><label htmlFor="wt">Send a test to</label><input id="wt" type="tel" className="a-input" value={mine} onChange={(e) => setMine(e.target.value)} /><span className="help">Your own WhatsApp number, with its country code. It costs the same as one message.</span></div><div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => setAsk(null)}>Cancel</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy} onClick={() => act("test", async () => { store.set("jhq-wa-test", mine); const r = await api.wa({ action: "test", template: m.id, phone: mine }); setAsk(null); return `Test sent to ${r.to}.`; })}>{busy === "test" ? "Sending…" : "Send the test"}</button></div></Ask>
+            : ask === "plan" ? <Ask><b>{plan ? "Change when it goes out" : `Schedule “${m.name}” for ${list.list}?`}</b>
+              <div className="row"><div className="field" style={{ flex: "2 1 200px" }}><label htmlFor="wa-at">Day and time ({ZONE} time)</label><input id="wa-at" type="datetime-local" className="a-input" min={forInput(Date.now())} value={at} onChange={(e) => { setAt(e.target.value); clear(); }} /></div><div className="field" style={{ flex: "1 1 120px" }}><label htmlFor="wa-many">How many (of {total})</label><input id="wa-many" type="number" className="a-input" min={1} max={most} value={n} onChange={(e) => setN(e.target.value === "" ? "" : Math.max(1, Math.floor(+e.target.value) || 1))} /></div></div>
+              <div className="switch"><span>Cost, about</span><b>{usd(price?.count ? (price.cost / price.count) * later : 0)}</b></div>
+              <p className="sub" style={{ margin: 0, fontSize: 14 }}>HQ sends the first {START}, checks they arrive, then sends the rest. You can change or cancel it any time before it starts, and this computer can be off.</p>
+              <div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => { setAsk(null); setPlan(null); setN(START); clear(); }}>{plan ? "Keep it as it was" : "Cancel"}</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy || !later} onClick={save}>{busy === "plan" ? "Saving…" : plan ? "Save the change" : "Schedule it"}</button></div></Ask>
             : ask ? <Ask><b>{more ? `Send “${more.name}” to the next people on ${more.list}?` : `Send “${m.name}” to ${list.list}?`}</b>
               <div className="field"><label htmlFor="wn">How many to send now (of {total})</label><input id="wn" type="number" className="a-input" min={1} max={max} value={n} onChange={(e) => setN(e.target.value === "" ? "" : Math.max(1, Math.floor(+e.target.value) || 1))} /><span className="help">Meta lets you reach {line.limit.toLocaleString("en-GB")} people a day, and you've used {d.used}. HQ sends up to 100 at a time. The rest wait here.</span></div>
               <div className="switch"><span>Cost, about</span><b>{usd(price?.count ? (price.cost / price.count) * now : 0)}</b></div>
               <p className="sub" style={{ margin: 0, fontSize: 14 }}>You can't take a WhatsApp message back once it's sent.</p>
               <div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => setAsk(null)}>Cancel</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy || !now} onClick={send}>{busy === "send" ? "Sending…" : `Send to ${count(now)}`}</button></div></Ask>
-            : <div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!m} onClick={() => { clear(); setAsk("test"); }}><Icon name="eye" />Send me a test</button><button className="a-btn a-btn-gold">Review and send</button>{!ready.length && <button type="button" className="a-btn a-btn-ghost" onClick={() => go("messages")}>Write a message</button>}</div>}
+            : <div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!m} onClick={() => { clear(); setAsk("test"); }}><Icon name="eye" />Send me a test</button>{open56 && <button type="button" className="a-btn a-btn-ghost" disabled={!m || !total} onClick={() => begin()}><Icon name="clock" />Schedule</button>}<button className="a-btn a-btn-gold">Review and send</button>{!ready.length && <button type="button" className="a-btn a-btn-ghost" onClick={() => go("messages")}>Write a message</button>}</div>}
         </form>
         <Phone m={m} note="“Ama” stands in for each person's name." />
       </div>
+      {d.scheduled?.length > 0 && <section className="card">
+        <h2 className="h-m" style={{ marginBottom: 12 }}>Scheduled</h2>
+        <ul className="offer-list" style={{ marginTop: 0 }}>{d.scheduled.map((x) => { const [c, l] = PLAN[x.status] || PLAN.scheduled, fresh = !x.broadcast_id; return <li key={x.id} style={{ flexWrap: "wrap" }}><div style={{ flex: "1 1 240px" }}><b>{x.name}</b><p className="sub" style={{ fontSize: 13 }}>{x.note || `${x.list} · ${count(x.how_many)} · ${when(x.send_at)}, ${ZONE} time`}</p></div><span className={`pill ${c}`}>{l}</span>
+          {fresh && x.status !== "sending" && <button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => begin(x)}>Change</button>}
+          <button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => (x.status === "failed" || window.confirm(x.status === "sending" ? `Stop sending “${x.name}”? People who already got it keep it.` : `Cancel “${x.name}” to ${x.list}? Nobody will get it.`)) && act("cancel", async () => { await api.waUnschedule(x.id); if (plan?.id === x.id) { setPlan(null); setAsk(null); } return x.status === "failed" ? "" : x.status === "sending" ? "Stopped." : "Cancelled. Nobody will get it."; })}>{x.status === "failed" ? "Clear" : x.status === "sending" ? "Stop" : "Cancel"}</button></li>; })}</ul>
+      </section>}
       <section className="card">
         <h2 className="h-m" style={{ marginBottom: 12 }}>Sent</h2>
         {d.broadcasts.length ? <ul className="offer-list" style={{ marginTop: 0 }}>{d.broadcasts.map((x) => <li key={x.id} style={{ flexWrap: "wrap" }}><div style={{ flex: "1 1 200px" }}><b>{x.name}</b><p className="sub" style={{ fontSize: 13 }}>{x.list} · {date(x.created_at)} · {x.sent} sent{x.waiting ? ` · ${x.waiting} waiting` : ""}{x.failed ? ` · ${x.failed} didn't arrive` : ""}</p></div><span style={{ textAlign: "right", fontSize: 14 }}><b>{pct(x.delivered, x.sent)}</b> delivered<br /><b>{pct(x.read, x.sent)}</b> read</span>{x.waiting > 0 && <button type="button" className="a-btn a-btn-sm a-btn-gold" onClick={() => { clear(); setN(START); setAsk(x); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Send more</button>}<button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={() => setOpen(x.id)}>See who</button></li>)}</ul>
@@ -124,32 +152,39 @@ function Who({ b, sample, onBack }) {
   );
 }
 
-function Messages({ d, ctx }) {
+function Messages({ d, ctx, go }) {
   const { busy, err, ok, setErr, clear, act } = useAct(ctx);
   const [f, setF] = useState(() => ({ ...BLANK, ...store.get("jhq-wa-draft", {}) })), [ask, setAsk] = useState(false);
+  const [kept, setKept] = useState(() => store.get("jhq-wa-kept", EMPTY)); // the message as last saved, to know if anything changed
+  const changed = JSON.stringify(f) !== kept, drafts = Array.isArray(d.scheduled); // drafts need update 56
+  const load = (x) => { const y = { ...BLANK, ...x }; clear(); setAsk(false); setF(y); store.set("jhq-wa-draft", y); setKept(JSON.stringify(y)); store.set("jhq-wa-kept", JSON.stringify(y)); };
+  const safe = () => !changed || window.confirm("You haven't saved the message you're writing. Leave it?");
   const file = useRef(null);
   const put = (x) => { clear(); setAsk(false); const y = { ...f, ...x }; setF(y); store.set("jhq-wa-draft", y); };
   const set = (k) => (e) => put({ [k]: e.target.value });
   const pick = (e) => { const x = e.target.files[0]; e.target.value = ""; if (!x) return; if (!/^image\/(jpeg|png)$/.test(x.type) || x.size > 5e6) return setErr("Use a JPG or PNG under 5 MB."); act("picture", async () => { put({ image: await api.waPicture(x) }); }); };
-  const use = (x) => { put({ name: x.name, body: x.body, image: x.image, button_text: x.button_text, button_url: x.button_url }); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const use = (x, same) => { if (!safe()) return; load({ id: same ? x.id : "", name: same ? x.name : `${x.name} copy`.slice(0, 80), body: x.body, image: x.image, button_text: x.button_text, button_url: x.button_url, offer_code: x.offer_code || "" }); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const save = () => act("save", async () => { if (!f.name.trim()) throw new Error("Give the message a name. Only you see it."); const id = await api.waSave(f.id, f); load({ ...f, id }); return "Saved as a draft. Only you can see it."; });
+  const drop = (x) => window.confirm(`Delete the draft “${x.name}”? You can't get it back.`) && act("drop", async () => { await api.waDeleteDraft(x.id); if (f.id === x.id) load(BLANK); return "Draft deleted."; });
   return (
     <>
       <div className="grid" style={two}>
         <form className="card" style={form} onSubmit={(e) => { e.preventDefault(); clear(); const wrong = problem(f); if (wrong) return setErr(wrong); setAsk(true); }}>
-          <div><h2 className="h-m">Write a message</h2><p className="sub" style={{ fontSize: 14 }}>Meta checks every message before you can broadcast it.</p></div>
+          <div className="card-head" style={{ marginBottom: 0 }}><div><h2 className="h-m">{f.id ? "Edit your draft" : "Write a message"}</h2><p className="sub" style={{ fontSize: 14 }}>{drafts ? "Save it as often as you like. Meta checks it once, when you're ready." : "Meta checks every message before you can broadcast it."}</p></div>{f.id && <button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={() => safe() && load(BLANK)}>New message</button>}</div>
           <div className="field"><label htmlFor="mn">Name, only you see this</label><input id="mn" className="a-input" maxLength={80} value={f.name} onChange={set("name")} placeholder="January news" /></div>
           <div className="field"><label htmlFor="mt">Message</label><textarea id="mt" className="a-textarea" rows={8} value={f.body} onChange={set("body")} /><span className="help">{"{first name}"} becomes each person's name. *Stars* make words bold. Say how they know you in the first line.</span></div>
           <div className="switch"><span><b>Picture at the top</b></span><button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => (f.image ? put({ image: "" }) : file.current.click())}>{busy === "picture" ? "Adding…" : f.image ? "Remove" : "Add picture"}</button><input ref={file} type="file" accept="image/jpeg,image/png" hidden onChange={pick} /></div>
           <div className="row"><div className="field" style={{ flex: "1 1 140px" }}><label htmlFor="mb">Button (optional)</label><input id="mb" className="a-input" maxLength={25} value={f.button_text} onChange={set("button_text")} placeholder="Open Jovita" /></div><div className="field" style={{ flex: "2 1 200px" }}><label htmlFor="mu">Button link</label><input id="mu" className="a-input" value={f.button_url} onChange={set("button_url")} placeholder="https://app.getjovita.com" /></div></div>
+          {drafts && <div className="field"><label htmlFor="mc">Offer code (optional)</label><input id="mc" className="a-input" maxLength={20} autoComplete="off" spellCheck={false} value={f.offer_code} onChange={(e) => put({ offer_code: e.target.value.replace(/\s/g, "").toUpperCase() })} placeholder="FOUNDINGMEMBER" /><span className="help">Adds a “Copy offer code” button. Letters and numbers only.</span></div>}
           <Say err={err} ok={ok} />
-          {ask ? <Ask><b>Send “{f.name}” to Meta?</b><p className="sub" style={{ margin: 0, fontSize: 14 }}>Only Meta sees it. Nobody on your lists gets anything. You can't change the words after this, but you can write a new one.</p><div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => setAsk(false)}>Cancel</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy} onClick={() => act("approve", async () => { await api.wa({ action: "approve", ...f }); put(BLANK); return "Sent to Meta. Most answers come within a day."; })}>{busy === "approve" ? "Sending…" : "Send to Meta"}</button></div></Ask>
-            : <div className="row"><button className="a-btn a-btn-gold" disabled={!!busy}>Send to Meta for approval</button></div>}
+          {ask ? <Ask><b>Send “{f.name}” to Meta?</b><p className="sub" style={{ margin: 0, fontSize: 14 }}>Only Meta sees it. Nobody on your lists gets anything. You can't change the words after this, but you can write a new one.</p><div className="row"><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={() => setAsk(false)}>Cancel</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy} onClick={() => act("approve", async () => { await api.wa({ action: "approve", ...f }); load(BLANK); return "Sent to Meta. Most answers come within a day."; })}>{busy === "approve" ? "Sending…" : "Send to Meta"}</button></div></Ask>
+            : <div className="row">{drafts && <button type="button" className="a-btn a-btn-ghost" disabled={!!busy || (f.id ? !changed : JSON.stringify(f) === EMPTY)} onClick={save}>{busy === "save" ? "Saving…" : f.id && !changed ? "Saved" : "Save draft"}</button>}<button className="a-btn a-btn-gold" disabled={!!busy}>Send to Meta for approval</button></div>}
         </form>
         <Phone m={f} note={`“${FOOTER}” is always added.`} />
       </div>
       <section className="card">
         <h2 className="h-m" style={{ marginBottom: 12 }}>Your messages</h2>
-        {d.templates.length ? <ul className="offer-list" style={{ marginTop: 0 }}>{d.templates.map((x) => { const [c, l] = STATE[x.status] || ["p-info", x.status.toLowerCase().replace(/_/g, " ")]; return <li key={x.id} style={{ flexWrap: "wrap" }}><div style={{ flex: "1 1 240px" }}><b>{x.name}</b><p className="sub" style={{ fontSize: 13 }}>{x.reason ? `Meta's reason: ${x.reason.toLowerCase().replace(/_/g, " ")}. Reword it and send it again.` : x.body.split("\n")[0]}</p></div><span className={`pill ${c}`}>{l}</span><button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={() => use(x)}>{x.status === "REJECTED" ? "Edit" : "Copy to new"}</button></li>; })}</ul>
+        {d.templates.length ? <ul className="offer-list" style={{ marginTop: 0 }}>{d.templates.map((x) => { const [c, l] = STATE[x.status] || ["p-info", x.status.toLowerCase().replace(/_/g, " ")]; return <li key={x.id} style={{ flexWrap: "wrap" }}><div style={{ flex: "1 1 240px" }}><b>{x.name}</b><p className="sub" style={{ fontSize: 13 }}>{x.reason ? `Meta's reason: ${x.reason.toLowerCase().replace(/_/g, " ")}. Reword it and send it again.` : x.body.split("\n")[0]}</p></div><span className={`pill ${c}`}>{l}</span>{x.status === "APPROVED" && <button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={() => { chosen = x.id; go("send"); }}>Send or schedule</button>}{x.status === "DRAFT" || (drafts && x.status === "REJECTED") ? <button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={() => use(x, true)}>Edit</button> : <button type="button" className="a-btn a-btn-sm a-btn-ghost" onClick={() => use(x)}>Copy to new</button>}{x.status === "DRAFT" && <button type="button" className="a-btn a-btn-sm a-btn-ghost" disabled={!!busy} onClick={() => drop(x)}>Delete</button>}</li>; })}</ul>
           : <div className="empty"><b>No messages yet</b><span>Write one above. It shows here with Meta's answer.</span></div>}
       </section>
     </>
@@ -239,7 +274,7 @@ export function WhatsApp({ ctx: { sample } }) {
       {(err || line?.error) && <p className="err" role="alert">{err || line.error}</p>}
       {line && !line.error && line.replies !== true && <section className="card"><div className="card-head" style={{ marginBottom: 0 }}><div><h2 className="h-m">Replies aren't connected yet</h2><p className="sub">{line.note || (line.replies === null ? "Save the app secret in Supabase as WHATSAPP_APP_SECRET, then press Refresh. Until then you won't see replies, STOP or who read a message." : "Until you connect them you won't see replies, STOP or who read a message.")}</p></div>{line.replies === false && <button type="button" className="a-btn a-btn-gold" disabled={busy} onClick={connect}>Connect replies</button>}</div></section>}
       <div className="row" style={{ gap: 6 }}>{TABS.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} className={`a-btn a-btn-sm ${tab === k ? "a-btn-primary" : "a-btn-ghost"}`} onClick={() => setTab(k)}>{l}{k === "replies" && fresh ? ` (${fresh})` : ""}</button>)}</div>
-      {!d ? !err && <p className="sub">Loading…</p> : tab === "send" ? <Send d={d} line={limit} ctx={ctx} go={setTab} /> : tab === "messages" ? <Messages d={d} ctx={ctx} /> : tab === "replies" ? <Replies d={d} ctx={ctx} /> : <People d={d} ctx={ctx} />}
+      {!d ? !err && <p className="sub">Loading…</p> : tab === "send" ? <Send d={d} line={limit} ctx={ctx} go={setTab} /> : tab === "messages" ? <Messages d={d} ctx={ctx} go={setTab} /> : tab === "replies" ? <Replies d={d} ctx={ctx} /> : <People d={d} ctx={ctx} />}
     </>
   );
 }

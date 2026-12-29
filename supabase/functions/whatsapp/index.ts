@@ -8,6 +8,7 @@
 //   send     → saves a broadcast, lines everyone up, sends the first `limit` (100 at most)
 //   more     → sends the next `limit` of one already started
 //   reply    → answers someone who wrote in the last 24 hours
+// For the clock (update 56): tick → sends a scheduled broadcast whose time has come. It takes no instructions, so it needs no sign-in.
 // For Meta: GET hub.challenge (setup check) and POST signed with X-Hub-Signature-256.
 //
 // Secrets: WHATSAPP_TOKEN, WHATSAPP_APP_SECRET. The two numbers below are ids, not secrets.
@@ -87,8 +88,8 @@ const template = async (id: unknown) => {
   if (t.status !== "APPROVED") throw new Plain("Meta hasn't approved this message yet.");
   return t as Template;
 };
-// A "Copy offer code" button can be added in Meta after HQ made the message. Meta then refuses to send unless the code
-// goes along with each one, so read the buttons as Meta has them now.
+// Meta refuses to send a message with a "Copy offer code" button unless the code goes along with each one. The button can
+// also be added or changed in Meta, so read it as Meta has it now.
 async function codeButton(t: Template) {
   const r = await meta(`${t.meta_id}?fields=components`);
   if (!r.ok) throw new Plain(STOPS[r.code] || r.error);
@@ -140,6 +141,27 @@ async function repliesOn() {
 // Every message says "Reply STOP to opt out", so nothing goes to a list until that works
 const needReplies = async () => { if (!(await repliesOn())) throw new Plain("Connect replies first, so STOP works. Then you can send to a list."); };
 
+// A scheduled broadcast: a small first batch, then up to 100 a minute, stopping if the ones already sent aren't arriving
+const FIRST = 20;
+async function tick() {
+  const s: { id: string; template_id: string; broadcast_id: string | null; sent: number; failed: number; left: number } | null = await rpc("wa_schedule_due", {});
+  if (!s) return;
+  const end = (status: string, note = "") => rpc("wa_schedule_end", { p_id: s.id, p_status: status, p_note: note });
+  try {
+    if (s.sent && s.failed * 2 >= s.sent) return await end("failed", `HQ stopped after ${s.sent} because ${s.failed} didn't arrive. Open See who for the reason.`);
+    if (s.left < 1) return await end("done");
+    const t = await template(s.template_id);
+    await needReplies(); await number(); await codeButton(t); // anything wrong stops here, before anyone is lined up
+    const id = s.broadcast_id || await rpc("wa_schedule_start", { p_id: s.id });
+    if (!id) return; // stopped in HQ a moment ago
+    const r = await sendNext({ id, template_id: t.id }, Math.min(s.sent ? 100 : FIRST, s.left)), done = r.sent + (r.failed || 0);
+    await (r.note ? end("failed", r.note) : end(done >= s.left ? "done" : "sending"));
+  } catch (e) {
+    if (e instanceof Plain) return await end("failed", e.message);
+    console.error(String(e)); // it tries again in 3 minutes, and nobody is messaged twice
+  }
+}
+
 // Meta wants its own copy of the picture before it checks a message
 async function picture(url: string) {
   if (!url.startsWith(`${env("SUPABASE_URL")}/storage/v1/object/public/spotlight/whatsapp/`)) throw new Plain("Add the picture again.");
@@ -171,13 +193,15 @@ async function act(b: any, me: { id: string; first: string }) {
     return { ok: true };
   }
   if (b.action === "approve") {
-    const m = { name: String(b.name || "").trim().slice(0, 80), body: String(b.body || "").replace(/\r/g, "").trim(), image: String(b.image || ""), button_text: String(b.button_text || "").trim(), button_url: String(b.button_url || "").trim() };
+    const m = { name: String(b.name || "").trim().slice(0, 80), body: String(b.body || "").replace(/\r/g, "").trim(), image: String(b.image || ""), button_text: String(b.button_text || "").trim(), button_url: String(b.button_url || "").trim(), ...(b.offer_code ? { offer_code: String(b.offer_code).trim() } : {}) };
     const wrong = problem(m);
     if (wrong) throw new Plain(wrong);
+    const id = UUID.test(String(b.id)) ? String(b.id) : ""; // a saved draft, or one Meta turned down
+    if (id && !(await db(`wa_templates?id=eq.${id}&status=in.(DRAFT,REJECTED)&select=id`)).length) throw new Plain("Meta already has this message. Copy it to a new one.");
     const metaName = `jovita_${m.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40)}_${Date.now().toString(36)}`;
     const r = await post(`${ACCOUNT}/message_templates`, toMeta(m, metaName, m.image ? await picture(m.image) : ""));
     if (!r.ok) throw new Plain(STOPS[r.code] || r.error);
-    await db("wa_templates", { method: "POST", body: JSON.stringify({ ...m, meta_name: metaName, meta_id: String(r.body?.id || ""), status: String(r.body?.status || "PENDING") }) });
+    await db(id ? `wa_templates?id=eq.${id}` : "wa_templates", { method: id ? "PATCH" : "POST", body: JSON.stringify({ ...m, meta_name: metaName, meta_id: String(r.body?.id || ""), status: String(r.body?.status || "PENDING"), ...(id ? { reason: "", ...(b.offer_code ? {} : { offer_code: "" }) } : {}) }) });
     return { ok: true, status: r.body?.status || "PENDING" };
   }
   if (b.action === "test") {
@@ -259,10 +283,12 @@ Deno.serve(async (req) => {
     }
     if (req.method !== "POST") return json({ error: "Not allowed" }, 405);
     if (req.headers.get("x-hub-signature-256")) return await webhook(req);
+    const b = await req.json().catch(() => ({}));
+    if (b.action === "tick") { await tick(); return json({ ok: true }); }
     const me = await admin(req);
     if (!me) return json({ error: "Sign in to HQ again." }, 401);
     if (!env("WHATSAPP_TOKEN")) return json({ error: "The WhatsApp key isn't saved yet (WHATSAPP_TOKEN)." }, 500);
-    return json(await act(await req.json().catch(() => ({})), me));
+    return json(await act(b, me));
   } catch (e) {
     if (e instanceof Plain) return json({ error: e.message }, 400);
     console.error(String(e));
