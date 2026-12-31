@@ -70,7 +70,7 @@ export const fmtMoney = (amount: number | string, cur: string) => {
   const n = Number(amount);
   const whole = Math.abs(n - Math.round(n)) < 0.005;
   const v = n.toLocaleString("en-GB", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 });
-  return cur === "NGN" ? `₦${v}` : cur === "USD" ? `$${v}` : `${v} ${cur}`;
+  return cur === "NGN" ? `₦${v}` : cur === "USD" ? `$${v}` : cur === "GHS" ? `GH₵${v}` : cur === "TZS" ? `TSh ${v}` : cur === "XOF" ? `${v.replace(/,/g, " ")} F CFA` : `${v} ${cur}`;
 };
 export const fmtDate = (d: string | Date) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 

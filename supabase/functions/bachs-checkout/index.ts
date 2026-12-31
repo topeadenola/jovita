@@ -17,12 +17,22 @@
 // Secrets: BACHS_SECRET_KEY (sk_sandbox_… for test mode, sk_live_… for live). Provided: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY.
 
 import { APP_URL, BachsError, bachs, confirmCheckout, db, rpc } from "../_shared/bachs.ts";
-import { type Pricing, afterCredit, baseNgn, bonusDays, convert, creditFor, foundingNgn, kindOf, newReference } from "../_shared/billing.ts";
+import { MOMO, type Pricing, afterCredit, bachsAmount, baseNgn, bonusDays, convert, creditFor, foundingNgn, kindOf, newReference } from "../_shared/billing.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const PLAN_NAME: Record<string, string> = { pro: "Pro", studio: "Studio" };
+
+// The currency to charge: naira, US dollars by card, or a mobile money currency. Refused if Bachs doesn't take it for us today.
+function currencyOf(v: unknown, p: Pricing) {
+  const cur = String(v || "NGN");
+  if (cur === "USD") { if (!p?.usd_enabled) throw new Error("Paying in US dollars isn't available yet. Please pay in naira."); return cur; }
+  if (MOMO[cur]) { if (!(p?.momo || []).includes(cur)) throw new Error("Mobile money isn't available right now. Please choose another way to pay."); return cur; }
+  return "NGN";
+}
+// What Bachs is asked to charge. Mobile money prices only offer mobile money, so the page matches what Jovita said.
+const priceFor = (currency: string, amount: number) => ({ pricing: { currency, amount: bachsAmount(currency, amount) }, ...(MOMO[currency] ? { payment_method_types: [MOMO[currency]] } : {}) });
 
 type Studio = { id: string; name: string; owner_first_name: string | null; plan: string; plan_status: string; plan_until: string | null; plan_cycle: string | null;
   billing_provider: string | null; plan_autorenew: boolean; plan_next: string | null; bachs_subscription_id: string | null; suspended: boolean };
@@ -33,8 +43,7 @@ async function work(s: Studio, b: Record<string, unknown>) {
   if (!["pro", "studio"].includes(plan)) throw new Error("Choose Pro or Studio.");
   if (!["month", "year"].includes(cycle)) throw new Error("Choose monthly or yearly.");
   const pricing: Pricing = await rpc("billing_pricing");
-  const currency = b.currency === "USD" ? "USD" : "NGN";
-  if (currency === "USD" && !pricing.usd_enabled) throw new Error("Paying in US dollars isn't available yet. Please pay in naira.");
+  const currency = currencyOf(b.currency, pricing);
   const autoRenew = currency === "USD" && b.auto_renew === true;
   const paid = s.billing_provider === "bachs" && s.plan !== "free" && ["active", "past_due"].includes(s.plan_status);
   let kind = kindOf({ plan: s.plan, paid }, plan);
@@ -57,10 +66,10 @@ async function work(s: Studio, b: Record<string, unknown>) {
   let amount: number, bonus = 0;
   if (currency === "NGN") amount = afterCredit(priceNgn, credit, "NGN");
   else {
-    const usd = convert(priceNgn, "USD", pricing.rates, pricing.buffer_pct);
-    if (!usd) throw new Error("Today's dollar rate isn't saved yet. Please pay in naira.");
-    if (autoRenew) { amount = usd; bonus = bonusDays(credit, priceNgn, cycle); } // a subscription keeps its first price, so credit becomes days
-    else amount = afterCredit(usd, credit > 0 ? Math.floor(credit / Number(pricing.rates.USD)) : 0, "USD");
+    const price = convert(priceNgn, currency, pricing.rates, pricing.buffer_pct);
+    if (!price) throw new Error("Today's exchange rate isn't saved yet. Please pay in naira.");
+    if (autoRenew) { amount = price; bonus = bonusDays(credit, priceNgn, cycle); } // a subscription keeps its first price, so credit becomes days
+    else amount = afterCredit(price, credit > 0 ? Math.floor(credit / Number(pricing.rates[currency])) : 0, currency);
   }
   return { plan, cycle, currency, autoRenew, kind, priceNgn, credit, bonus, amount, usdEnabled: !!pricing.usd_enabled, buffer: Number(pricing.buffer_pct) || 0, rates: pricing.rates };
 }
@@ -126,7 +135,7 @@ Deno.serve(async (req) => {
       const back = `${APP_URL()}/settings?tab=plan`;
       const body: Record<string, unknown> = { customer, reference, metadata, success_url: `${back}&paid=1`, cancel_url: back, expires_in_minutes: 60 };
       if (w.autoRenew) body.product_cart = [{ product_id: await productFor(w.plan, w.cycle, w.amount), quantity: 1 }];
-      else body.pricing = { currency: w.currency, amount: w.amount.toFixed(2) };
+      else Object.assign(body, priceFor(w.currency, w.amount));
       const chk = await bachs("POST", "/v1/checkout-sessions", body, `jovita-checkout-${reference}`);
       const url = String(chk?.checkout_url || "");
       if (!url) throw new Error("Bachs didn't return a payment page.");
@@ -134,15 +143,14 @@ Deno.serve(async (req) => {
       return json({ url, reference });
     }
 
-    // Extra storage: one month at a time, in naira or dollars, paid plans only
+    // Extra storage: one month at a time, in naira, dollars or mobile money, paid plans only
     if (b.action === "addon") {
       if (s.plan === "free" || s.plan_status === "trialing") return json({ error: "Extra storage can be added once you're on a paid plan." }, 400);
       const pricing = await rpc("billing_pricing");
       const ngn = Number(pricing?.addon?.price_ngn) || 7500, gb = Number(pricing?.addon?.gb) || 250;
-      const currency = b.currency === "USD" ? "USD" : "NGN";
-      if (currency === "USD" && !pricing?.usd_enabled) throw new Error("Paying in US dollars isn't available yet. Please pay in naira.");
+      const currency = currencyOf(b.currency, pricing);
       const price = convert(ngn, currency, pricing?.rates, pricing?.buffer_pct);
-      if (!price) throw new Error("Today's dollar rate isn't saved yet. Please pay in naira.");
+      if (!price) throw new Error("Today's exchange rate isn't saved yet. Please pay in naira.");
       const reference = `JV-${s.id.replace(/-/g, "").slice(0, 8).toUpperCase()}-XS-${Date.now().toString(36).toUpperCase()}`;
       await db("billing_checkouts", { method: "POST", prefer: "return=minimal", body: JSON.stringify({
         reference, studio_id: s.id, user_id: user.id, plan: "storage", cycle: "month", currency, amount: price, credit: 0, bonus_days: 0, auto_renew: false, kind: "addon",
@@ -151,7 +159,7 @@ Deno.serve(async (req) => {
       const chk = await bachs("POST", "/v1/checkout-sessions", {
         customer: { email: user.email, name: String(s.owner_first_name || s.name || "").slice(0, 100) || undefined },
         reference, metadata: { app: "jovita", studio_id: s.id, plan: "storage", gb, reference },
-        pricing: { currency, amount: price.toFixed(2) }, success_url: `${back}&paid=storage`, cancel_url: back, expires_in_minutes: 60,
+        ...priceFor(currency, price), success_url: `${back}&paid=storage`, cancel_url: back, expires_in_minutes: 60,
       }, `jovita-checkout-${reference}`);
       const url = String(chk?.checkout_url || "");
       if (!url) throw new Error("Bachs didn't return a payment page.");

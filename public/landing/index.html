@@ -472,7 +472,7 @@ a:hover .jo-logo .jo-wink{animation:logoWink .6s ease 1}
 </div>
 <div style="display: flex; flex-wrap: wrap; gap: 10px;">
 <div role="group" aria-label="How you pay" class="jv-cycle"><button type="button" data-cycle="month" aria-pressed="true">Monthly</button><button type="button" data-cycle="year" aria-pressed="false">Yearly <span>Save 5%</span></button></div>
-<div role="group" aria-label="Currency" style="display: flex; gap: 6px; background: #F3EDFB; border-radius: 999px; padding: 6px;">
+<div role="group" aria-label="Currency" style="display: flex; flex-wrap: wrap; gap: 6px; background: #F3EDFB; border-radius: 28px; padding: 6px;">
 <span id="jv-curs" style="display:contents"></span>
 </div>
 </div>
@@ -533,11 +533,11 @@ a:hover .jo-logo .jo-wink{animation:logoWink .6s ease 1}
 <div style="display: flex; flex-wrap: wrap; gap: 48px;">
 <div style="display: flex; flex-direction: column; gap: 8px; font-size: 15px;"><b style="color: #FFFFFF;">Product</b><a href="#why" style="color: #D9CCE6;">Why creatives switch</a><a href="#features" style="color: #D9CCE6;">All features</a><a href="#ask" style="color: #D9CCE6;">Ask Jovita</a><a href="#pricing" style="color: #D9CCE6;">Pricing</a><a href="/spotlight" data-app="/spotlight" style="color: #FFB320; font-weight: 700;">Spotlight ★</a></div>
 <div style="display: flex; flex-direction: column; gap: 8px; font-size: 15px;"><b style="color: #FFFFFF;">For creatives</b><a href="#careers" style="color: #D9CCE6;">Photographers</a><a href="#careers" style="color: #D9CCE6;">Videographers</a><a href="#careers" style="color: #D9CCE6;">Makeup artists</a><a href="#careers" style="color: #D9CCE6;">Content creators</a></div>
-<div style="display: flex; flex-direction: column; gap: 8px; font-size: 15px;"><b style="color: #FFFFFF;">Company</b><a href="/about/" style="color: #D9CCE6;">About</a><a href="/help/" style="color: #D9CCE6;">Help centre</a><a href="/privacy/" style="color: #D9CCE6;">Privacy</a><a href="/terms/" style="color: #D9CCE6;">Terms</a></div>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 15px;"><b style="color: #FFFFFF;">Company</b><a href="/about/" style="color: #D9CCE6;">About</a><a href="/help/" style="color: #D9CCE6;">Help centre</a><a href="/privacy/" style="color: #D9CCE6;">Privacy</a><a href="/terms/" style="color: #D9CCE6;">Terms</a><a href="/terms/#cancel" style="color: #D9CCE6;">Refunds</a><a href="mailto:hello@getjovita.com" style="color: #D9CCE6;">hello@getjovita.com</a></div>
 <div style="display: flex; flex-direction: column; gap: 8px; font-size: 15px;"><b style="color: #FFFFFF;">Resources</b><a href="/photography-contract-template/" style="color: #D9CCE6;">Free contract template</a><a href="/pixieset-alternative/" style="color: #D9CCE6;">Pixieset alternative</a><a href="/jovita-vs-spreadsheets/" style="color: #D9CCE6;">Jovita vs spreadsheets</a></div>
 </div>
 </div>
-<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; border-top: 1px solid #4B2E66; padding-top: 20px; font-size: 13px;"><span>© 2026 Jovita</span><span>English · Français · Kiswahili · Português · Español</span></div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; border-top: 1px solid #4B2E66; padding-top: 20px; font-size: 13px;"><span>© 2026 Jovita</span><span>Jovita is run by HORPLOADWORKS LIMITED (RC 9291902), Lagos, Nigeria.</span><span>English · Français · Kiswahili · Português · Español</span></div>
 </div>
 </footer>
 
@@ -600,7 +600,7 @@ if (/(^|; )jv_in=1/.test(document.cookie)) {
 }
 const state = { career: 0, cur: "NGN", cycle: "month" };
 // Built-in monthly prices (HQ prices replace these when they load). Yearly = 12 months less 5%.
-const BASE = { NGN: { free: 0, pro: 15000, studio: 30000 }, GBP: { free: 0, pro: 9, studio: 17 }, USD: { free: 0, pro: 12, studio: 23 }, EUR: { free: 0, pro: 11, studio: 19 }, XOF: { free: 0, pro: 11500, studio: 23000 } };
+const BASE = { NGN: { free: 0, pro: 15000, studio: 30000 }, GBP: { free: 0, pro: 9, studio: 17 }, USD: { free: 0, pro: 12, studio: 23 }, EUR: { free: 0, pro: 11, studio: 19 }, XOF: { free: 0, pro: 6800, studio: 13500 }, GHS: { free: 0, pro: 129, studio: 258 }, TZS: { free: 0, pro: 30500, studio: 60500 } };
 const yearly = (m) => { const v = m * 12 * 0.95; return v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v); };
 document.querySelectorAll(".jv-cycle button").forEach((b) => b.onclick = () => { state.cycle = b.dataset.cycle; document.querySelectorAll(".jv-cycle button").forEach((x) => x.setAttribute("aria-pressed", x === b)); render(); });
 const $ = (id) => document.getElementById(id);
@@ -621,7 +621,7 @@ function render() {
       return { name: c.name, sel: sel ? 'true' : 'false', pick: () => self.setState({ career: i }),
         tabStyle: 'font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; border-radius: 999px; padding: 12px 20px; min-height: 44px; ' + (sel ? 'background: #261433; color: #FFFFFF; border: 1px solid #261433;' : 'background: #FFFFFF; color: #261433; border: 1px solid #8C7F99;') };
     });
-    const currencies = [['NGN', '₦ Naira'], ['GBP', '£ Pound'], ['USD', '$ Dollar'], ['EUR', '€ Euro'], ['XOF', 'CFA']].map(([k, label]) => {
+    const currencies = [['NGN', '₦ Naira'], ['GHS', 'GH₵ Cedi'], ['TZS', 'TSh Shilling'], ['XOF', 'CFA'], ['GBP', '£ Pound'], ['USD', '$ Dollar'], ['EUR', '€ Euro']].map(([k, label]) => {
       const sel = k === self.state.cur;
       return { label, sel: sel ? 'true' : 'false', pick: () => self.setState({ cur: k }),
         style: 'font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; border: 0; border-radius: 999px; padding: 10px 16px; min-height: 44px; ' + (sel ? 'background: #261433; color: #FFFFFF;' : 'background: transparent; color: #261433;') };
@@ -640,14 +640,14 @@ function render() {
 }
 // Live prices from Jovita HQ (update 45): naira is the base; £ / $ / € / CFA use the day's saved rate (plus HQ's buffer %),
 // rounded UP to a clean price ($10.77 → $11, £8.40 → £9, CFA to the next 100). Same maths as the app and the server.
-// Offers are for new subscribers. Paying happens in the app with Bachs (naira, or US dollars where offered).
+// Offers are for new subscribers. Paying happens in the app with Bachs (naira, mobile money in GH₵ / TSh / CFA, or US dollars where offered).
 let LIVE = null;
 function fmtMoney(cur, v) {
   const g = (x, sep) => String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
-  return { NGN: "₦" + g(v, ","), GBP: "£" + g(v, ","), USD: "$" + g(v, ","), EUR: g(v, " ") + " €", XOF: g(v, " ") + " F CFA" }[cur] || g(v, ",") + " " + cur;
+  return { NGN: "₦" + g(v, ","), GBP: "£" + g(v, ","), USD: "$" + g(v, ","), GHS: "GH₵" + g(v, ","), TZS: "TSh " + g(v, ","), EUR: g(v, " ") + " €", XOF: g(v, " ") + " F CFA" }[cur] || g(v, ",") + " " + cur;
 }
 function offerAmount(v, pct) { const x = v * (100 - pct) / 100; return x >= 1000 ? Math.round(x / 100) * 100 : Math.round(x); }
-function roundUp(cur, v) { const x = Math.round(v * 1e6) / 1e6; return cur === "XOF" ? Math.ceil(x / 100) * 100 : Math.ceil(x); }
+function roundUp(cur, v) { const x = Math.round(v * 1e6) / 1e6; return cur === "XOF" ? Math.ceil(x / 100) * 100 : cur === "TZS" ? Math.ceil(x / 500) * 500 : Math.ceil(x); }
 // A naira amount in the chosen currency (null when that rate isn't saved yet)
 function inCur(ngn, cur) {
   if (cur === "NGN" || !ngn) return Math.round(ngn);

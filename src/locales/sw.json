@@ -1915,5 +1915,10 @@
   "Couldn't save. Refresh the page and try again.": "Imeshindwa kuhifadhi. Onyesha ukurasa upya ujaribu tena.",
   "Prices use today's exchange rate. You pay in US dollars, by card.": "Bei zinatumia kiwango cha leo cha kubadilisha fedha. Unalipa kwa dola za Marekani, kwa kadi.",
   "Prices in {c} use today's exchange rate. At checkout you pay in US dollars, by card.": "Bei za {c} zinatumia kiwango cha leo cha kubadilisha fedha. Wakati wa kulipa, unalipa kwa dola za Marekani, kwa kadi.",
-  "Prices in {c} use today's exchange rate. You pay in naira.": "Bei za {c} zinatumia kiwango cha leo cha kubadilisha fedha. Unalipa kwa naira."
+  "Prices in {c} use today's exchange rate. You pay in naira.": "Bei za {c} zinatumia kiwango cha leo cha kubadilisha fedha. Unalipa kwa naira.",
+  "Today's exchange rate isn't saved yet. Please pay in naira.": "Kiwango cha leo bado hakijahifadhiwa. Tafadhali lipa kwa naira.",
+  "Pay with mobile money ({c})": "Lipa kwa pesa ya simu ({c})",
+  "Pay from your phone with mobile money.": "Lipa kwa simu yako kwa pesa ya simu.",
+  "Payments are handled by Bachs, a separate payments company.": "Malipo yanashughulikiwa na Bachs, kampuni tofauti ya malipo.",
+  "Prices in {c} use today's exchange rate. You pay with mobile money.": "Bei katika {c} zinatumia kiwango cha leo. Unalipa kwa pesa ya simu."
 }

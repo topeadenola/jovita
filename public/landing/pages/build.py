@@ -79,8 +79,8 @@ def page(slug, title, desc, body, current):
 </main>
 <footer><div class="wrap">
 <span style="display:flex;align-items:flex-end;gap:8px">{MARK.format(c="#FBF8FF")}<b style="color:#fff">jovita</b> · Run your creative business with joy.</span>
-<nav aria-label="Footer"><a href="/">Home</a>{foot}<a href="/photography-contract-template/">Free contract template</a><a href="/pixieset-alternative/">Pixieset alternative</a><a href="mailto:hello@getjovita.com">hello@getjovita.com</a></nav>
-<span>© 2026 Jovita</span>
+<nav aria-label="Footer"><a href="/">Home</a>{foot}<a href="/photography-contract-template/">Free contract template</a><a href="/pixieset-alternative/">Pixieset alternative</a><a href="/terms/#cancel">Refunds</a><a href="mailto:hello@getjovita.com">hello@getjovita.com</a></nav>
+<span>© 2026 Jovita. Run by HORPLOADWORKS LIMITED (RC 9291902), Lagos, Nigeria.</span>
 </div></footer>
 <script>if (/(^|; )jv_in=1/.test(document.cookie)) {{ var n = document.querySelector(".top nav"), l = n.querySelector('a[href$="/login"]'), u = n.querySelector('a[href$="/signup"]'); if (l) l.remove(); if (u) {{ u.href = "{APP}/"; u.textContent = "Open Jovita"; }} }}</script>
 </body>
@@ -334,10 +334,10 @@ priv_body = f"""
 # ---------------- TERMS OF SERVICE ----------------
 TERMS = [
  ("who", "1. Who you're dealing with", """<p>Jovita is a product run by HorploadWorks Limited, a company registered in Nigeria (RC 9291902), of No 4 Akin Yemi Street, Lagos, Lagos State, Nigeria. When you pay for a Jovita plan, the charge may show as "Jovita by HorploadWorks". By creating a studio, you agree to these terms.</p>"""),
- ("plans", "2. Plans, prices and currency", """<p>Jovita has a Free plan and two paid plans: Pro (₦15,000 a month or ₦171,000 a year) and Studio (₦30,000 a month or ₦342,000 a year). Our prices are set in naira. On our website and in the app you can also see them in pounds, dollars, euros or CFA, worked out with that day's exchange rate as a guide. You pay in naira, or in US dollars where we offer it; a dollar price is worked out from naira with that day's rate, so it can change slightly from one payment to the next. Some features, like Event Drop, are only on certain plans.</p>
+ ("plans", "2. Plans, prices and currency", """<p>Jovita has a Free plan and two paid plans: Pro (₦15,000 a month or ₦171,000 a year) and Studio (₦30,000 a month or ₦342,000 a year). Our prices are set in naira. On our website and in the app you can also see them in cedis, Tanzanian shillings, CFA, pounds, dollars or euros, worked out with that day's exchange rate. You pay in naira, by mobile money in cedis, Tanzanian shillings or CFA, or in US dollars where we offer it. Prices in other currencies are worked out from naira with that day's rate, so they can change slightly from one payment to the next. Some features, like Event Drop, are only on certain plans.</p>
 <p>On a paid plan you can add extra gallery storage: 250 GB for ₦7,500 a month, paid one month at a time. It isn't charged automatically, and it's refunded like a monthly plan.</p>"""),
  ("trial", "3. Free trial", """<p>New studios can try Pro free for 7 days with no card. When the trial ends, you go back to Free unless you choose to upgrade.</p>"""),
- ("renewal", "4. Renewal", """<p>If you pay in naira, your plan doesn't renew by itself. We email you a link to pay 7 days and 1 day before your plan ends. If you haven't paid by the end date, you keep your plan for 3 more days, then move to Free.</p>
+ ("renewal", "4. Renewal", """<p>If you pay in naira or by mobile money, your plan doesn't renew by itself. We email you a link to pay 7 days and 1 day before your plan ends. If you haven't paid by the end date, you keep your plan for 3 more days, then move to Free.</p>
 <p>If you pay in US dollars and choose to renew automatically, your plan renews at the end of each month or year using the card you gave us, until you cancel. We'll email you at least 7 days before a yearly plan renews, with the price.</p>"""),
  ("cancel", "5. Cancelling and refunds", """<p>You can cancel any time in Settings › Plan. You keep your paid plan until the end of the period you've paid for, then move to Free and keep everything you made, within the Free plan's limits.</p>
 <ul><li><b>Monthly plans:</b> we don't refund monthly payments, including part-used months.</li>
@@ -360,7 +360,7 @@ terms_body = f"""
 <p class="eyebrow">Terms</p>
 <h1>Terms of Service</h1>
 <p class="lead">The agreement between your studio and Jovita, in plain words.</p>
-<p class="meta">Last updated 21 December 2026</p>
+<p class="meta">Last updated 31 December 2026</p>
 </div></section>
 <div class="wrap layout">
 {toc([(i, t) for i, t, _ in TERMS])}

@@ -1,4 +1,4 @@
-export const SYM = { NGN: "₦", GBP: "£", USD: "$", EUR: "€", XOF: "CFA ", GHS: "GH₵", KES: "KSh" };
+export const SYM = { NGN: "₦", GBP: "£", USD: "$", EUR: "€", XOF: "CFA ", GHS: "GH₵", KES: "KSh", TZS: "TSh " };
 export const PLANS = [["free", "Free"], ["pro", "Pro"], ["studio", "Studio"]];
 export const PLAN_LABEL = { free: "Free", pro: "Pro", studio: "Studio" };
 export const COUNTRY = { NG: "Nigeria", GB: "United Kingdom", GH: "Ghana", US: "United States", KE: "Kenya", CI: "Côte d'Ivoire", FR: "France", SN: "Senegal", ZA: "South Africa", TZ: "Tanzania", NGN: "Naira studios", GBP: "Pound studios", USD: "Dollar studios", EUR: "Euro studios", XOF: "CFA studios" };

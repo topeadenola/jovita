@@ -1,8 +1,9 @@
 // Billing, once a day (update 45; pg_cron at 06:15 UTC = 07:15 Lagos). Safe to run again: everything is once-only.
 //
-//   1. Exchange rates: NGN rates for GBP, USD, EUR and XOF (CFA) from a free rate service, saved for today.
+//   1. Exchange rates: NGN rates for GBP, USD, EUR, XOF (CFA), GHS and TZS from a free rate service, saved for today.
 //      If both services fail, nothing is saved and yesterday's rates stay in use.
-//   2. Whether USD card payments are switched on for the Bachs account (GET /v1/accounts/checkout/settings).
+//   2. Which ways to pay Bachs really allows us today: US dollar cards, and mobile money in GHS, TZS and XOF.
+//      It asks for a one-minute checkout with only that method, which Bachs refuses if it isn't switched on. Nobody sees it.
 //   3. Naira plans (paid each period): a pay-link email 7 days and 1 day before the end date, one when it ends
 //      (3 days' grace), and one when the grace is over and the studio goes back to Free. Nothing is ever deleted.
 //      USD plans that renew automatically don't get pay links; if their renewal fails they get the same grace.
@@ -10,12 +11,12 @@
 // Secrets: BACHS_SECRET_KEY, RESEND_API_KEY (or BREVO_API_KEY). Provided: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 // Deploy with verify_jwt off (pg_cron calls it): supabase functions deploy billing-daily --no-verify-jwt
 
-import { APP_URL, PLAN_NAME, bachs, bachsMode, db, emailShell, fmtDate, fmtMoney, ownerEmail, para, rpc, sendMail } from "../_shared/bachs.ts";
-import { type Pricing, baseNgn, convert, foundingNgn, reminderStage } from "../_shared/billing.ts";
+import { APP_URL, BachsError, PLAN_NAME, bachs, bachsMode, db, emailShell, fmtDate, fmtMoney, ownerEmail, para, rpc, sendMail } from "../_shared/bachs.ts";
+import { MOMO, type Pricing, baseNgn, convert, foundingNgn, reminderStage, waysToPay } from "../_shared/billing.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
-const WANT = ["GBP", "USD", "EUR", "XOF"];
+const WANT = ["GBP", "USD", "EUR", "XOF", "GHS", "TZS"];
 const lagosDay = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // Lagos is UTC+1 all year
 
 // Rates as "naira per one unit". Two free services, no key needed; the first that answers wins.
@@ -38,14 +39,17 @@ async function fetchRates(): Promise<{ rates: Record<string, number>; source: st
   return null;
 }
 
-// Is USD switched on? Looks for an enabled USD card method in the account's checkout settings.
-async function usdEnabled(): Promise<boolean | null> {
+// Can Bachs charge this today? true or false, or null when Bachs didn't answer (then yesterday's answer stays).
+async function canCharge(method: string, currency: string, amount: string): Promise<boolean | null> {
   if (!env("BACHS_SECRET_KEY")) return null;
   try {
-    const s = await bachs("GET", "/v1/accounts/checkout/settings");
-    const list = Array.isArray(s?.enabled_payment_methods) ? s.enabled_payment_methods : [];
-    return list.some((m: any) => m && m.enabled === true && JSON.stringify(m).toUpperCase().includes("USD"));
-  } catch (e) { console.error("usd check", String((e as Error).message)); return null; }
+    const c = await bachs("POST", "/v1/checkout-sessions", { pricing: { currency, amount }, payment_method_types: [method], reference: `check-${method}-${Date.now()}`, success_url: APP_URL(), cancel_url: APP_URL(), expires_in_minutes: 1 });
+    return !!c?.checkout_url;
+  } catch (e) {
+    const s = e instanceof BachsError ? e.status : 0;
+    console.log("can't charge", method, s, String((e as Error).message));
+    return s === 400 || s === 403 || s === 422 ? false : null;
+  }
 }
 
 async function claim(studioId: string, until: string, stage: number) {
@@ -77,10 +81,13 @@ Deno.serve(async () => {
       body: JSON.stringify(WANT.map((c) => ({ day, currency: c, ngn_per_unit: got.rates[c], source: got.source, fetched_at: new Date().toISOString() }))) });
     out.rates = got.rates;
   } else out.rates = "kept yesterday's (rate services didn't answer)";
-  // 2. USD on or off
-  const usd = await usdEnabled();
-  await db("billing_settings?id=eq.1", { method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ bachs_mode: bachsMode(), ...(usd === null ? {} : { usd_enabled: usd, usd_checked_at: new Date().toISOString() }), updated_at: new Date().toISOString() }) });
-  out.usd_enabled = usd;
+  // 2. Ways to pay
+  const usd = await canCharge("USD_CARD", "USD", "10.00");
+  const [was] = await db("billing_settings?id=eq.1&select=momo");
+  const momo: string[] = [];
+  for (const [cur, amount] of [["GHS", "100.00"], ["TZS", "20000.00"], ["XOF", "5000"]]) if ((await canCharge(MOMO[cur], cur, amount)) ?? (was?.momo || []).includes(cur)) momo.push(cur);
+  await db("billing_settings?id=eq.1", { method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ bachs_mode: bachsMode(), momo, ...(usd === null ? {} : { usd_enabled: usd, usd_checked_at: new Date().toISOString() }), updated_at: new Date().toISOString() }) });
+  out.usd_enabled = usd; out.momo = momo;
   // 3. Reminders, grace, and back to Free
   const [settings] = await db("billing_settings?id=eq.1&select=grace_days");
   const grace = Number(settings?.grace_days ?? 3);
@@ -110,10 +117,11 @@ Deno.serve(async () => {
     const founding = next === "pro" && cycle === "month" ? await rpc("founding_price", { p_studio: s.id }).catch(() => null) : null;
     // The price in the currency they last paid
     const ngn = Number(foundingNgn(baseNgn(pricing, next, cycle, false), founding, next, cycle) || 0);
-    const [last] = pricing.usd_enabled ? await db(`billing_payments?studio_id=eq.${s.id}&status=eq.paid&plan=neq.storage&order=paid_at.desc&limit=1&select=currency`) : [];
-    const usd = last?.currency === "USD" ? convert(ngn, "USD", pricing.rates, pricing.buffer_pct) : null;
+    const [last] = await db(`billing_payments?studio_id=eq.${s.id}&status=eq.paid&plan=neq.storage&order=paid_at.desc&limit=1&select=currency`);
+    const cur = last && waysToPay(last.currency, pricing).includes(last.currency) ? last.currency : "NGN";
+    const local = cur === "NGN" ? null : convert(ngn, cur, pricing.rates, pricing.buffer_pct);
     const m = reminderEmail({ first: String(s.owner_first_name || "there").split(" ")[0], plan: s.plan, next, cycle, stage, until: s.plan_until,
-      graceEnd: new Date(new Date(s.plan_until).getTime() + grace * 864e5), price: usd || ngn, cur: usd ? "USD" : "NGN" });
+      graceEnd: new Date(new Date(s.plan_until).getTime() + grace * 864e5), price: local || ngn, cur: local ? cur : "NGN" });
     try { await sendMail(to, s.owner_first_name, m.subject, m.html); sent++; } catch (e) { console.error("billing reminder", s.id, String((e as Error).message)); }
   }
   return json({ ok: true, ...out, checked: studios.length, sent, ended });

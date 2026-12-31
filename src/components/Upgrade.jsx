@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useData } from "../lib/data";
 import { PLANS, TRIAL_DAYS, YEARLY_OFF, daysLeft, rank, requestUpgrade, startTrial, waitForPaidPlan } from "../lib/plan";
-import { CURRENCY_LABEL, DISPLAY_CURRENCIES, baseNgn, cancelPlan, claimFounding, confirmPayment, confirmUntilPaid, convert, fmtPrice, foundingNgn, loadFounding, loadPayments, loadPricing, payForPlan, payIn, payForStorage, priceIn, quotePlan, resumePlan, roundUp, switchPlan } from "../lib/billing";
+import { CURRENCY_LABEL, DISPLAY_CURRENCIES, MOMO, baseNgn, cancelPlan, claimFounding, confirmPayment, confirmUntilPaid, convert, fmtPrice, foundingNgn, loadFounding, loadPayments, loadPricing, momoHere, payForPlan, payIn, payForStorage, priceIn, quotePlan, resumePlan, roundUp, switchPlan, waysToPay } from "../lib/billing";
 import { money } from "../lib/format";
 import { locale, tx, txn } from "../lib/i18n";
 import { supabase } from "../supabase";
@@ -30,7 +30,7 @@ export function PlanBadge({ plan, onOpen }) {
 
 // The three plans side by side, used in the sheet and in Settings.
 // Prices are in naira (the base) and shown in £ / $ / € / CFA with today's saved rate, rounded up to a clean price.
-// Payment is always taken by Bachs in naira (or US dollars, when that's switched on for Jovita's Bachs account), and the
+// Bachs takes the payment in naira, by mobile money (GH₵, TSh, CFA), or in US dollars once that's switched on for us, and the
 // plan only switches on when Bachs confirms the payment to Jovita's server (bachs-webhook).
 // ask: { plan, cycle, n } opens the payment step straight away (Pay now, a link from the website, or a reminder email)
 export function PlanCards({ plan, onPlan, compact, ask }) {
@@ -41,7 +41,10 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
   const [asked, setAsked] = useState("");
   const [pick, setPick] = useState(ask?.plan || null); // plan key being confirmed
   const [cycle, setCycle] = useState(ask?.cycle || studio.plan_cycle || "month");
-  const [cur, setCur] = useState(() => (DISPLAY_CURRENCIES.includes(studio.home_currency) ? studio.home_currency : "NGN"));
+  const [cur, setCur] = useState(() => { const h = studio.home_currency || "NGN"; return h === "NGN" || h === "USD" ? momoHere() || h : DISPLAY_CURRENCIES.includes(h) ? h : "NGN"; });
+  const chosen = useRef(false); // they picked a currency themselves
+  // Paying again: start with the currency they paid in last time
+  useEffect(() => { loadPayments().then((l) => { const last = l.find((x) => x.status === "paid" && x.plan !== "storage"); if (last && !chosen.current && DISPLAY_CURRENCIES.includes(last.currency)) setCur(last.currency); }).catch(() => {}); }, []);
   const [pay, setPay] = useState("NGN"); // the currency Bachs charges
   const [auto, setAuto] = useState(false); // USD only: renew automatically
   const [quote, setQuote] = useState(null); // { amount, currency, credit, bonus_days, kind } from the server, or { error }
@@ -57,8 +60,9 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
   const next = subscribed && studio.plan_next && studio.plan_next !== plan.plan ? studio.plan_next : null;
   const renewDate = plan.until ? longDate(plan.until) : "";
   const show = pricing && (cur === "NGN" || Number(pricing.rates?.[cur]) > 0) ? cur : "NGN"; // no rate saved yet: naira
-  // Prices shown in £, $, € or CFA are paid in dollars at checkout; naira prices in naira. They can still switch by hand.
-  useEffect(() => { setPay(payIn(show, pricing?.usd_enabled)); setAuto(false); }, [show, pricing?.usd_enabled]);
+  // Naira prices are paid in naira, GH₵ / TSh / CFA by mobile money, the rest in dollars where we can. They can still switch by hand.
+  const ways = waysToPay(show, pricing);
+  useEffect(() => { setPay(payIn(show, pricing)); setAuto(false); }, [show, pricing]);
 
   const amount = (key, cyc = cycle) => {
     if (!pricing) return null;
@@ -80,9 +84,8 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
     // Only paid plans need the server, to work out the credit for unused days.
     if (!subscribed && pricing) {
       const ngn = foundingNgn(baseNgn(pricing, pick, cycle, true), founding?.price, pick, cycle);
-      const usd = pay === "USD" ? convert(ngn, "USD", pricing.rates, pricing.buffer_pct) : null;
-      setQuote(pay === "USD" && !usd ? { error: tx("Today's dollar rate isn't saved yet. Please pay in naira.") }
-        : { amount: pay === "USD" ? usd : ngn, currency: pay, credit: 0, bonus_days: 0, kind: "new", usd_enabled: !!pricing.usd_enabled });
+      const v = convert(ngn, pay, pricing.rates, pricing.buffer_pct);
+      setQuote(v ? { amount: v, currency: pay, credit: 0, bonus_days: 0, kind: "new" } : { error: tx("Today's exchange rate isn't saved yet. Please pay in naira.") });
       return;
     }
     let live = true;
@@ -154,7 +157,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
   );
   const curSwitch = (
     <div className="cur-switch" role="group" aria-label={tx("Show prices in")}>
-      {DISPLAY_CURRENCIES.map((c) => <button key={c} type="button" aria-pressed={show === c} disabled={c !== "NGN" && !(Number(pricing?.rates?.[c]) > 0)} onClick={() => setCur(c)}>{CURRENCY_LABEL[c]}</button>)}
+      {DISPLAY_CURRENCIES.map((c) => <button key={c} type="button" aria-pressed={show === c} disabled={c !== "NGN" && !(Number(pricing?.rates?.[c]) > 0)} onClick={() => { chosen.current = true; setCur(c); }}>{CURRENCY_LABEL[c]}</button>)}
     </div>
   );
 
@@ -164,7 +167,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
     const down = subscribed && rank(pick) < mine;
     const renewing = subscribed && pick === plan.plan;
     const q = quote && !quote.error ? quote : null;
-    const approx = q && show !== q.currency && pricing ? convert(q.currency === "NGN" ? q.amount : q.amount * Number(pricing.rates?.USD || 0), show, pricing.rates, 0) : null;
+    const approx = q && show !== q.currency && pricing ? convert(q.currency === "NGN" ? q.amount : q.amount * Number(pricing.rates?.[q.currency] || 0), show, pricing.rates, 0) : null;
     return (
       <div className="plan-confirm">
         <button type="button" className="btn btn-ghost btn-sm pcf-back" onClick={() => setPick(null)}><Icon name="arrow" />{tx("All plans")}</button>
@@ -174,10 +177,9 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
           <p className="sub">{tx(P.line)}</p>
         </div>
         {pickIsPay && cycleSwitch}
-        {pickIsPay && (pricing?.usd_enabled || quote?.usd_enabled) && (
+        {pickIsPay && ways.length > 1 && (
           <div className="pcf-pay" role="radiogroup" aria-label={tx("Pay in")}>
-            <label className="check"><input type="radio" name="pcf-pay" checked={pay === "NGN"} onChange={() => setPay("NGN")} />{tx("Pay in naira (₦)")}</label>
-            <label className="check"><input type="radio" name="pcf-pay" checked={pay === "USD"} onChange={() => setPay("USD")} />{tx("Pay in US dollars ($)")}</label>
+            {ways.map((w) => <label key={w} className="check"><input type="radio" name="pcf-pay" checked={pay === w} onChange={() => setPay(w)} />{w === "NGN" ? tx("Pay in naira (₦)") : w === "USD" ? tx("Pay in US dollars ($)") : tx("Pay with mobile money ({c})", { c: CURRENCY_LABEL[w] })}</label>)}
             {pay === "USD" && <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />{tx("Renew automatically with my card")}</label>}
           </div>
         )}
@@ -189,7 +191,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
             {approx ? <small className="sub">{tx("About {p}", { p: fmtPrice(approx, show) })}</small> : null}
             {q && Number(q.credit) > 0 && (q.bonus_days
               ? <small className="sub">{txn(q.bonus_days, "Your unused {old} days are added on: {n} extra day.", "Your unused {old} days are added on: {n} extra days.", { old: tx(NAME[plan.plan]) })}</small>
-              : <small className="sub">{tx("Includes {c} off for your unused {old} days.", { c: fmtPrice(q.currency === "NGN" ? q.credit : Math.floor(q.credit / Number(pricing?.rates?.USD || 1)), q.currency), old: tx(NAME[plan.plan]) })}</small>)}
+              : <small className="sub">{tx("Includes {c} off for your unused {old} days.", { c: fmtPrice(q.currency === "NGN" ? q.credit : Math.floor(q.credit / Number(pricing?.rates?.[q.currency] || 1)), q.currency), old: tx(NAME[plan.plan]) })}</small>)}
             {quote?.error && <small className="err">{quote.error}</small>}
           </div>
         )}
@@ -211,7 +213,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
             <li><Icon name="check" />{tx("You keep {plan} until {date}. Nothing changes before then.", { plan: tx(NAME[plan.plan]), date: renewDate })}</li>
             <li><Icon name="check" />{tx("From {date}, you pay the {plan} price instead.", { date: renewDate, plan: tx(P.name) })}</li>
           </> : <>
-            <li><Icon name="lock" />{pay === "USD" ? tx("Pay securely by card.") : tx("Pay securely by card, bank transfer or OPay.")}</li>
+            <li><Icon name="lock" />{MOMO[pay] ? tx("Pay from your phone with mobile money.") : pay === "USD" ? tx("Pay securely by card.") : tx("Pay securely by card, bank transfer or OPay.")}</li>
             <li><Icon name="check" />{renewing ? tx("Your new period starts when the current one ends, so nothing is lost by paying early.") : tx("{plan} switches on the moment your payment is confirmed.", { plan: tx(P.name) })}</li>
             <li><Icon name="clock" />{pay === "USD" && auto ? tx("Renews automatically. Cancel any time from Settings.") : tx("Nothing is charged automatically. We email you a pay link a week before it ends.")}</li>
           </>}
@@ -219,7 +221,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
         <button type="button" className={`btn ${pick === "free" ? "btn-secondary" : "btn-primary"} pcf-go`} disabled={!!busy || (pickIsPay && !q)} onClick={go}>
           {busy === "confirming" ? tx("Confirming your payment with Bachs…") : busy === "popup" ? tx("Finish paying in the Bachs window") : busy ? (pickIsPay ? tx("Opening the secure payment page…") : tx("One moment…")) : pick === "free" ? (subscribed ? tx("Move to Free on {date}", { date: renewDate }) : tx("Move to Free")) : down ? tx("Switch to {plan} on {date}", { plan: tx(P.name), date: renewDate }) : tx("Continue to payment")}
         </button>
-        {pickIsPay && <small className="sub pcf-fine">{tx("Payments are handled by Bachs. Jovita never sees your card.")}</small>}
+        {pickIsPay && <small className="sub pcf-fine">{MOMO[pay] ? tx("Payments are handled by Bachs, a separate payments company.") : tx("Payments are handled by Bachs. Jovita never sees your card.")}</small>}
       </div>
     );
   }
@@ -265,7 +267,7 @@ export function PlanCards({ plan, onPlan, compact, ask }) {
         );
       })}
     </div>
-    {show !== "NGN" && <p className="sub plan-cur-note">{pricing?.usd_enabled ? (show === "USD" ? tx("Prices use today's exchange rate. You pay in US dollars, by card.") : tx("Prices in {c} use today's exchange rate. At checkout you pay in US dollars, by card.", { c: CURRENCY_LABEL[show] })) : tx("Prices in {c} use today's exchange rate. You pay in naira.", { c: CURRENCY_LABEL[show] })}</p>}
+    {show !== "NGN" && <p className="sub plan-cur-note">{MOMO[ways[0]] ? tx("Prices in {c} use today's exchange rate. You pay with mobile money.", { c: CURRENCY_LABEL[show] }) : pricing?.usd_enabled ? (show === "USD" ? tx("Prices use today's exchange rate. You pay in US dollars, by card.") : tx("Prices in {c} use today's exchange rate. At checkout you pay in US dollars, by card.", { c: CURRENCY_LABEL[show] })) : tx("Prices in {c} use today's exchange rate. You pay in naira.", { c: CURRENCY_LABEL[show] })}</p>}
     </>
   );
 }
@@ -503,9 +505,10 @@ export function StorageCard({ plan }) {
     confirmUntilPaid().then(() => { load(); toast(tx("Payment received. Your extra space is ready."), true); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const paid = plan.plan !== "free" && plan.status !== "trialing";
-  // The same rule as the plans: naira studios pay in naira, everyone else in dollars
-  const usd = payIn(studio.home_currency || "NGN", pricing?.usd_enabled) === "USD" ? convert(offer.price_ngn, "USD", pricing.rates, pricing.buffer_pct) : null;
-  const payCur = usd ? "USD" : "NGN", price = fmtPrice(usd || offer.price_ngn, payCur);
+  // The same rule as the plans: naira studios pay in naira, mobile money countries by mobile money, everyone else in dollars
+  const home = studio.home_currency || "NGN", want = payIn(home === "NGN" || home === "USD" ? momoHere() || home : home, pricing);
+  const local = want === "NGN" ? null : convert(offer.price_ngn, want, pricing?.rates, pricing?.buffer_pct);
+  const payCur = local ? want : "NGN", price = fmtPrice(local || offer.price_ngn, payCur);
   const buy = async () => {
     setBusy("buy");
     try {

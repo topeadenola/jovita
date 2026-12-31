@@ -119,8 +119,8 @@ export const STUDENTS: Record<string, Design> = {
     ]
    ],
    "tag": "Pour mes anciens élèves",
-   "h2": "Devenez membre fondateur pour 4 500 F CFA par mois.",
-   "sub": "Le forfait Pro coûte normalement 6 700 F CFA. Les 30 premiers gardent le tarif fondateur tant qu’ils restent. Montants au taux du jour, paiement en dollars américains, par carte.",
+   "h2": "Devenez membre fondateur pour environ 4 500 F CFA par mois.",
+   "sub": "Le forfait Pro coûte normalement environ 6 800 F CFA. Les 30 premiers gardent le tarif fondateur tant qu’ils restent. Vous payez chaque mois par mobile money, depuis votre téléphone. Les prix suivent le taux du jour.",
    "steps": [
     "Commencez gratuitement, sans carte.",
     "Quand vous serez prêt(e) pour Pro, entrez le code **FOUNDING MEMBER**.",
@@ -158,8 +158,8 @@ export const STUDENTS: Record<string, Design> = {
     ]
    ],
    "tag": "For my past students",
-   "h2": "Become a founding member for $8 a month.",
-   "sub": "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in US dollars by card.",
+   "h2": "Become a founding member for about GH₵86 a month.",
+   "sub": "Pro is normally about GH₵129. The first 30 people keep the founding price for as long as they stay. You pay each month by mobile money, from your phone. Prices use the day’s rate.",
    "steps": [
     "Start free. No card needed.",
     "When you’re ready for Pro, enter the code **FOUNDING MEMBER**.",
@@ -197,8 +197,8 @@ export const STUDENTS: Record<string, Design> = {
     ]
    ],
    "tag": "For my past students",
-   "h2": "Become a founding member for $8 a month.",
-   "sub": "Pro is normally $11. The first 30 people keep the founding price for as long as they stay. Prices use today’s rate, and you pay in US dollars by card.",
+   "h2": "Become a founding member for about TSh 20,500 a month.",
+   "sub": "Pro is normally about TSh 30,500. The first 30 people keep the founding price for as long as they stay. You pay each month by mobile money, from your phone. Prices use the day’s rate.",
    "steps": [
     "Start free. No card needed.",
     "When you’re ready for Pro, enter the code **FOUNDING MEMBER**.",

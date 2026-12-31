@@ -1913,5 +1913,10 @@
   "Couldn't save. Refresh the page and try again.": "No se pudo guardar. Actualiza la página e inténtalo de nuevo.",
   "Prices use today's exchange rate. You pay in US dollars, by card.": "Los precios usan el tipo de cambio de hoy. Pagas en dólares estadounidenses, con tarjeta.",
   "Prices in {c} use today's exchange rate. At checkout you pay in US dollars, by card.": "Los precios en {c} usan el tipo de cambio de hoy. Al pagar, lo haces en dólares estadounidenses, con tarjeta.",
-  "Prices in {c} use today's exchange rate. You pay in naira.": "Los precios en {c} usan el tipo de cambio de hoy. Pagas en nairas."
+  "Prices in {c} use today's exchange rate. You pay in naira.": "Los precios en {c} usan el tipo de cambio de hoy. Pagas en nairas.",
+  "Today's exchange rate isn't saved yet. Please pay in naira.": "El tipo de cambio de hoy aún no está guardado. Paga en nairas.",
+  "Pay with mobile money ({c})": "Pagar con dinero móvil ({c})",
+  "Pay from your phone with mobile money.": "Paga desde tu teléfono con dinero móvil.",
+  "Payments are handled by Bachs, a separate payments company.": "Los pagos los gestiona Bachs, una empresa de pagos independiente.",
+  "Prices in {c} use today's exchange rate. You pay with mobile money.": "Los precios en {c} usan el tipo de cambio de hoy. Pagas con dinero móvil."
 }

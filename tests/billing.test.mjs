@@ -3,8 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import {
-  afterCredit, baseNgn, bonusDays, convert, creditFor, foundingNgn, freshEnough, isPaid, kindOf, newReference, offerNgn, parseSignature, payIn,
-  priceIn, reminderStage, roundUp, sameHex, signedText,
+  afterCredit, baseNgn, bonusDays, convert, creditFor, bachsAmount, foundingNgn, freshEnough, isPaid, kindOf, newReference, offerNgn, parseSignature, payIn,
+  priceIn, reminderStage, roundUp, sameHex, signedText, waysToPay,
 } from "../supabase/functions/_shared/billing.ts";
 
 const pricing = {
@@ -129,7 +129,18 @@ test("founding members pay ₦10,000 for Pro monthly only, and never more than t
 });
 
 test("naira is paid in naira, everything else in dollars once Bachs allows it", () => {
-  assert.equal(payIn("NGN", true), "NGN");
-  for (const c of ["USD", "GBP", "EUR", "XOF"]) { assert.equal(payIn(c, true), "USD"); assert.equal(payIn(c, false), "NGN"); }
+  const all = { usd_enabled: true, momo: ["GHS", "TZS", "XOF"] }, momo = { usd_enabled: false, momo: ["GHS", "TZS", "XOF"] };
+  assert.equal(payIn("NGN", all), "NGN");
+  assert.equal(payIn("GHS", momo), "GHS");
+  assert.equal(payIn("GHS", { usd_enabled: true, momo: [] }), "USD", "mobile money off: dollars");
+  assert.equal(payIn("GHS", {}), "NGN");
+  assert.equal(payIn("GBP", momo), "NGN");
+  assert.deepEqual(waysToPay("XOF", all), ["XOF", "USD", "NGN"]);
+  assert.deepEqual(waysToPay("USD", all), ["USD", "NGN"]);
+  assert.equal(bachsAmount("XOF", 4500), "4500");
+  assert.equal(bachsAmount("GHS", 86), "86.00");
+  const r = { GHS: 116.27906976744185, TZS: 0.4988747879158558, XOF: 2.2231460629194797 };
+  assert.deepEqual(["GHS", "TZS", "XOF"].map((c) => [convert(10000, c, r), convert(15000, c, r)]), [[86, 129], [20500, 30500], [4500, 6800]]);
+  for (const c of ["USD", "GBP", "EUR", "XOF"]) { assert.equal(payIn(c, { usd_enabled: true }), "USD"); assert.equal(payIn(c, { usd_enabled: false }), "NGN"); }
   assert.equal(convert(7500, "USD", pricing.rates, 0), 6);
 });

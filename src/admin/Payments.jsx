@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
 import { api } from "./api";
 import { SmileMark } from "./Celebrate";
+import { convert } from "../../supabase/functions/_shared/billing.ts";
 import { PLAN_LABEL, SYM, date, money, n } from "./util";
 
-const RATE_CURS = ["USD", "GBP", "EUR", "XOF"];
+const RATE_CURS = ["USD", "GBP", "EUR", "XOF", "GHS", "TZS"];
 const Pill = ({ plan }) => <span className={`pill p-${plan}`}><i />{PLAN_LABEL[plan] || plan}</span>;
 const exact = (v, cur) => (cur === "NGN" ? "₦" : SYM[cur] || "") + Number(v || 0).toLocaleString("en-GB", { maximumFractionDigits: 2 });
 
@@ -65,15 +66,15 @@ export default function Payments({ ctx }) {
       {sample && <p className="sub">Turn off sample data to see real payments.</p>}
       <div className="grid g-kpi">
         <div className="card kpi hero"><span className="kpi-label">Paying subscribers</span><span className="kpi-value">{n(active.length)}</span><div className="kpi-foot">{n(active.filter((s) => s.plan === "pro").length)} Pro · {n(active.filter((s) => s.plan === "studio").length)} Studio · {n(active.filter((s) => s.subscription).length)} renew automatically</div></div>
-        <div className="card kpi"><span className="kpi-label">Paid this month</span><span className="kpi-value">{totals.NGN ? money(totals.NGN, "NGN") : money(0)}</span><div className="kpi-extra">{totals.USD ? <span>{money(totals.USD, "USD")}</span> : null}</div><div className="kpi-foot">{n(thisMonth.length)} {thisMonth.length === 1 ? "payment" : "payments"}</div></div>
+        <div className="card kpi"><span className="kpi-label">Paid this month</span><span className="kpi-value">{totals.NGN ? money(totals.NGN, "NGN") : money(0)}</span><div className="kpi-extra">{Object.keys(totals).filter((c) => c !== "NGN").map((c) => <span key={c}>{money(totals[c], c)}</span>)}</div><div className="kpi-foot">{n(thisMonth.length)} {thisMonth.length === 1 ? "payment" : "payments"}</div></div>
         <div className="card kpi"><span className="kpi-label">Failed payments</span><span className="kpi-value">{n(failed.length)}</span><div className="kpi-foot">All time, listed below</div></div>
-        <div className="card kpi"><span className="kpi-label">Bachs</span><span className="kpi-value">{settings?.bachs_mode === "live" ? "Live" : "Test mode"}</span><div className="kpi-foot">USD payments {settings?.usd_enabled ? "on" : "off"}{settings?.usd_checked_at ? ` · checked ${date(settings.usd_checked_at)}` : ""}</div></div>
+        <div className="card kpi"><span className="kpi-label">Bachs</span><span className="kpi-value">{settings?.bachs_mode === "live" ? "Live" : "Test mode"}</span><div className="kpi-foot">US dollars {settings?.usd_enabled ? "on" : "off"} · mobile money {settings?.momo?.length ? settings.momo.join(", ") : "off"}{settings?.usd_checked_at ? ` · checked ${date(settings.usd_checked_at)}` : ""}</div></div>
       </div>
       <div className="grid g-2">
         <section className="card">
-          <div className="card-head"><div><h2 className="h-m">Today's rates</h2><p className="sub">Saved once a day. Prices in £ / $ / € / CFA are worked out from naira with these, then rounded up.{today ? ` Latest: ${date(today)}.` : ""}</p></div></div>
+          <div className="card-head"><div><h2 className="h-m">Today's rates</h2><p className="sub">Saved once a day. Prices in other currencies are worked out from naira with these, then rounded up.{today ? ` Latest: ${date(today)}.` : ""}</p></div></div>
           <div className="tscroll"><table className="t"><thead><tr><th>Currency</th><th className="r">Naira per unit</th><th className="r">Pro / month</th><th>Saved</th></tr></thead>
-            <tbody>{RATE_CURS.map((c) => { const r = latest[c]; const pro = Number(ngnRow("pro").monthly_amount) || 0; const v = r ? Math.ceil(((pro / Number(r.ngn_per_unit)) * (1 + (Number(settings?.buffer_pct) || 0) / 100)) / (c === "XOF" ? 100 : 1)) * (c === "XOF" ? 100 : 1) : null;
+            <tbody>{RATE_CURS.map((c) => { const r = latest[c]; const pro = Number(ngnRow("pro").monthly_amount) || 0; const v = r ? convert(pro, c, { [c]: r.ngn_per_unit }, settings?.buffer_pct) : null;
               return <tr key={c}><td><b>{c}</b> <span className="sub">{SYM[c]}</span></td><td className="r num">{r ? exact(r.ngn_per_unit, "NGN") : "—"}</td><td className="r num">{v ? money(v, c, false) : "—"}</td><td>{r ? `${date(r.day)} · ${r.source}` : "Not yet"}</td></tr>; })}</tbody></table></div>
           {settings && <div className="offer-form" style={{ marginTop: 14 }}>
             <label className="field"><span>Buffer % against rate swings</span><input className="a-input" type="number" min="0" max="50" step="0.5" defaultValue={settings.buffer_pct} key={`b${settings.buffer_pct}`} onBlur={(e) => Number(e.target.value) !== Number(settings.buffer_pct) && saveSetting({ buffer_pct: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })} /></label>

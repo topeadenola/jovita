@@ -2,21 +2,31 @@
 // Plain functions only: no network, no Deno, no React.
 //
 // Naira is the base. Other currencies are worked out from the day's saved rate (how many naira one unit costs),
-// plus an optional buffer %, then rounded UP to a clean price: $10.77 → $11, £8.40 → £9, 6 120 F CFA → 6 200 F CFA.
+// plus an optional buffer %, then rounded UP to a clean price: $10.77 → $11, £8.40 → £9, 6 120 F CFA → 6 200 F CFA, TSh 20,045 → TSh 20,500.
 
 export type Pricing = {
   base: { plan: string; monthly: number | string; yearly: number | string }[];
   rates: Record<string, number | string>;
   buffer_pct?: number | string;
   usd_enabled?: boolean;
+  momo?: string[]; // currencies Bachs takes by mobile money for us today, e.g. ["GHS","TZS","XOF"]
   offers?: { plan: string; percent_off: number }[];
 };
-export const DISPLAY_CURRENCIES = ["NGN", "GBP", "USD", "EUR", "XOF"];
-export const PAY_CURRENCIES = ["NGN", "USD"]; // what Bachs is asked to charge
-// Naira prices are paid in naira; every other currency is paid in US dollars, once Bachs has switched dollars on
-export const payIn = (shown: string, usdEnabled: unknown) => (shown !== "NGN" && usdEnabled ? "USD" : "NGN");
+export const DISPLAY_CURRENCIES = ["NGN", "GHS", "TZS", "XOF", "GBP", "USD", "EUR"];
+// Mobile money: Bachs' name for each country's method. One payment at a time, so these plans never renew by themselves.
+export const MOMO: Record<string, string> = { GHS: "MOMO_GHS", TZS: "MOMO_TZS", XOF: "MOMO_XOF" };
+type Ways = { usd_enabled?: unknown; momo?: string[] | null } | null | undefined;
+// The ways someone can pay, best first: mobile money in their own currency, US dollars by card, then naira
+export const waysToPay = (shown: string, p: Ways) => [
+  ...(MOMO[shown] && (p?.momo || []).includes(shown) ? [shown] : []),
+  ...(p?.usd_enabled ? ["USD"] : []),
+  "NGN",
+];
+export const payIn = (shown: string, p: Ways) => (shown === "NGN" ? "NGN" : waysToPay(shown, p)[0]);
+// How Bachs wants an amount written: CFA francs have no cents
+export const bachsAmount = (cur: string, v: number) => (cur === "XOF" ? String(Math.round(v)) : Number(v).toFixed(2));
 export const RANK: Record<string, number> = { free: 0, pro: 1, studio: 2 };
-export const MIN_CHARGE: Record<string, number> = { NGN: 100, USD: 1 }; // Bachs' smallest payment in each currency
+export const MIN_CHARGE: Record<string, number> = { NGN: 100, USD: 1, GHS: 10, TZS: 1000, XOF: 500 }; // the smallest payment we ask for in each currency
 export const CYCLE_DAYS: Record<string, number> = { month: 30, year: 365 };
 
 // A clean price, always rounded up so a rate swing never leaves Jovita short
@@ -25,6 +35,7 @@ export function roundUp(cur: string, v: number) {
   const x = Math.round(v * 1e6) / 1e6; // no 11.000000001 → 12
   if (cur === "NGN") return Math.ceil(x);
   if (cur === "XOF") return Math.ceil(x / 100) * 100;
+  if (cur === "TZS") return Math.ceil(x / 500) * 500;
   return Math.ceil(x);
 }
 

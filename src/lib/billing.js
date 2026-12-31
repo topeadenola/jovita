@@ -1,7 +1,8 @@
 // Paying Jovita for Pro or Studio with Bachs (update 45). The price maths is shared with the server functions and the
 // tests (supabase/functions/_shared/billing.ts), so the app always shows what the server will charge.
 import { supabase } from "../supabase";
-export { DISPLAY_CURRENCIES, baseNgn, convert, foundingNgn, payIn, priceIn, roundUp } from "../../supabase/functions/_shared/billing.ts";
+import { guessCountry } from "./i18n";
+export { DISPLAY_CURRENCIES, MOMO, baseNgn, convert, foundingNgn, payIn, priceIn, roundUp, waysToPay } from "../../supabase/functions/_shared/billing.ts";
 
 // Naira prices, today's saved rates, the buffer, offers, and whether USD can be paid (null when offline / before update 45)
 export async function loadPricing() {
@@ -69,7 +70,7 @@ function loadBachs() {
 export async function payForPlan(plan, cycle, currency = "NGN", autoRenew = false, on = {}) {
   return openCheckout(await call({ action: "checkout", plan, cycle, currency, auto_renew: autoRenew }), on);
 }
-// One month of extra storage (250 GB for ₦7,500, or the same in dollars), paid in Bachs' pop-up like the plans
+// One month of extra storage (250 GB for ₦7,500, or the same in dollars or by mobile money), paid in Bachs' pop-up like the plans
 export const payForStorage = async (currency = "NGN", on = {}) => openCheckout(await call({ action: "addon", currency }), on);
 
 async function openCheckout(r, on) {
@@ -118,7 +119,7 @@ export async function loadPayments() {
   return data || [];
 }
 
-const SYMBOL = { NGN: "₦", GBP: "£", USD: "$" };
+const SYMBOL = { NGN: "₦", GBP: "£", USD: "$", GHS: "GH₵", TZS: "TSh " };
 // "₦15,000", "$11", "£9", "11 €", "6 200 F CFA"
 export function fmtPrice(v, cur) {
   const n = Number(v);
@@ -130,4 +131,6 @@ export function fmtPrice(v, cur) {
   if (cur === "XOF") return group(" ") + " F CFA";
   return group(",") + " " + cur;
 }
-export const CURRENCY_LABEL = { NGN: "₦", GBP: "£", USD: "$", EUR: "€", XOF: "CFA" };
+// The mobile money currency for where someone is (from their time zone), or null. Only used to pick a starting currency.
+export const momoHere = () => ({ GH: "GHS", TZ: "TZS", CI: "XOF" })[guessCountry()] || null;
+export const CURRENCY_LABEL = { NGN: "₦", GBP: "£", USD: "$", EUR: "€", XOF: "CFA", GHS: "GH₵", TZS: "TSh" };
