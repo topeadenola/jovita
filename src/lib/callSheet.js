@@ -39,12 +39,12 @@ export const defaultsFrom = (s) => {
 
 export const crewLink = (token) => `${studioBase()}/cs/${token}`;
 
-// "14:30" → "2:30 PM" (or the person's own clock style)
+// "14:30" → "2:30 PM", always 12-hour with AM / PM
 export function ftime12(t) {
   if (!/^\d{1,2}:\d{2}/.test(t || "")) return t || "";
   const [h, m] = t.split(":").map(Number);
   const d = new Date(2000, 0, 1, h, m);
-  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 }
 export function fdateLong(s) {
   if (!s) return tx("Date to be set");
@@ -95,6 +95,7 @@ export async function callSheetPdf({ sheet, project, studio, logoPath, logoUrl }
         font("Figtree", "bold", SOFT, 9.5); pdf.text((r.role || "").toUpperCase(), x, yy, { maxWidth: w }); yy += 5;
         font("Figtree", "normal", r.name ? INK : FAINT, 10.5); const nm = pdf.splitTextToSize(r.name || "—", w); pdf.text(nm, x, yy); yy += 5 * nm.length;
         if (r.phone) { font("Figtree", "normal", SOFT, 10); pdf.text(r.phone, x, yy); yy += 5; }
+        if (r.call_time) { font("Figtree", "bold", SOFT, 9.5); pdf.text(`${tx("CALL")} ${ftime12(r.call_time)}`, x, yy); yy += 5; }
         tall = Math.max(tall, yy - y);
       });
       y += tall + 6;

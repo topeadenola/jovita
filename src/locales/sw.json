@@ -1920,5 +1920,11 @@
   "Pay with mobile money ({c})": "Lipa kwa pesa ya simu ({c})",
   "Pay from your phone with mobile money.": "Lipa kwa simu yako kwa pesa ya simu.",
   "Payments are handled by Bachs, a separate payments company.": "Malipo yanashughulikiwa na Bachs, kampuni tofauti ya malipo.",
-  "Prices in {c} use today's exchange rate. You pay with mobile money.": "Bei katika {c} zinatumia kiwango cha leo. Unalipa kwa pesa ya simu."
+  "Prices in {c} use today's exchange rate. You pay with mobile money.": "Bei katika {c} zinatumia kiwango cha leo. Unalipa kwa pesa ya simu.",
+  "Hour": "Saa",
+  "Minutes": "Dakika",
+  "AM or PM": "AM au PM",
+  "{role}: call time": "{role}: muda wa kufika",
+  "CALL": "KUFIKA",
+  "Leave a vendor's name empty and {name} can fill it in. Give each person their own call time, or leave it empty to use the main call time.": "Acha jina la mtoa huduma wazi na {name} ataweza kulijaza. Mpe kila mtu muda wake wa kufika, au acha wazi kutumia muda mkuu."
 }

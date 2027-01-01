@@ -10,7 +10,8 @@ export const PROJECT_TYPES = ["Portrait", "Wedding", "Family", "Videography", "C
 
 const DAY = 864e5;
 // Dates follow the app language: "Mon 12 Oct", "lun. 12 oct.", "lun, 12 oct"
-const fmt = (opts) => { try { return new Intl.DateTimeFormat(locale(), opts); } catch { return new Intl.DateTimeFormat("en-GB", opts); } };
+// Times always read 12-hour with AM / PM, whatever the computer's clock style
+const fmt = (o) => { const opts = o.hour ? { hour12: true, ...o } : o; try { return new Intl.DateTimeFormat(locale(), opts); } catch { return new Intl.DateTimeFormat("en-GB", opts); } };
 const clean = (s) => s.replace(/,/g, "");
 
 export const todayISO = () => isoDay(new Date());

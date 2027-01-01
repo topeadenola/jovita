@@ -4,7 +4,7 @@ import { supabase } from "../supabase";
 import { useData } from "../lib/data";
 import { useUi } from "../components/Shell";
 import Icon from "../components/Icon";
-import { CloseBtn, Modal, Pill, useToast } from "../components/ui";
+import { CloseBtn, Modal, Pill, TimeInput, useToast } from "../components/ui";
 import { addDays, daysFrom, dom, dow, fday, ftime, money } from "../lib/format";
 import { tx } from "../lib/i18n";
 import { useActions } from "../lib/actions";
@@ -47,7 +47,7 @@ export function BookingForm({ onClose, initial }) {
         <div className="field"><label htmlFor="b-title">{tx("Session")}</label><input id="b-title" list="b-types" value={f.title} onChange={set("title")} /><datalist id="b-types">{session_types.map((s) => <option key={s.id} value={s.name} />)}</datalist></div>
         <div className="form-grid">
           <div className="field"><label htmlFor="b-date">{tx("Date")}</label><input id="b-date" type="date" value={f.date} onChange={set("date")} /></div>
-          <div className="field"><label htmlFor="b-time">{tx("Time")}</label><input id="b-time" type="time" value={f.time} onChange={set("time")} /></div>
+          <div className="field"><label htmlFor="b-time">{tx("Time")}</label><TimeInput id="b-time" label={tx("Time")} value={f.time} onChange={(v) => set("time")({ target: { value: v } })} /></div>
         </div>
         <div className="field"><label htmlFor="b-loc">{tx("Where")}</label><input id="b-loc" value={f.location} onChange={set("location")} placeholder={tx("Studio, address or video call")} /></div>
         {clash && <p className="clash" role="status"><Icon name="clock" />{tx("You're already busy then:")}{" "}{clash.t}{clash.g ? tx(" (Google Calendar)") : ""}{tx(". You can still book it.")}</p>}

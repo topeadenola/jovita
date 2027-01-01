@@ -50,7 +50,7 @@ export default function CallSheetView({ data, token, onSaved, title }) {
         <ul className="cs-team">
           {crew.filter((r) => r.role || r.name).map((r) => (
             <li key={r.id}>
-              <span className="cs-role">{r.role}</span>
+              <span className="cs-role">{r.role}{r.call_time && <span className="cs-call"> · {tx("Call")} {ftime12(r.call_time)}</span>}</span>
               {editable && !r.locked ? (
                 <div className="cs-inputs">
                   <input aria-label={tx("{role}: name", { role: r.role })} placeholder={tx("Name")} value={r.name || ""} maxLength={80} onChange={(e) => setRow(r.id, { name: e.target.value })} />

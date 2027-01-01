@@ -1915,5 +1915,11 @@
   "Pay with mobile money ({c})": "Pagar com dinheiro móvel ({c})",
   "Pay from your phone with mobile money.": "Pague pelo telemóvel com dinheiro móvel.",
   "Payments are handled by Bachs, a separate payments company.": "Os pagamentos são tratados pela Bachs, uma empresa de pagamentos independente.",
-  "Prices in {c} use today's exchange rate. You pay with mobile money.": "Os preços em {c} usam a taxa de câmbio de hoje. Paga com dinheiro móvel."
+  "Prices in {c} use today's exchange rate. You pay with mobile money.": "Os preços em {c} usam a taxa de câmbio de hoje. Paga com dinheiro móvel.",
+  "Hour": "Hora",
+  "Minutes": "Minutos",
+  "AM or PM": "AM ou PM",
+  "{role}: call time": "{role}: horário de chegada",
+  "CALL": "CHEGADA",
+  "Leave a vendor's name empty and {name} can fill it in. Give each person their own call time, or leave it empty to use the main call time.": "Deixe o nome de um fornecedor vazio e {name} poderá preenchê-lo. Dê a cada pessoa seu horário de chegada, ou deixe vazio para usar o horário principal."
 }

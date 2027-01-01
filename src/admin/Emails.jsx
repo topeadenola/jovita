@@ -1,4 +1,5 @@
 // HQ › Emails: write a newsletter, choose who gets it, send it in batches, and see who opened and clicked (update 53).
+import { DateTimeInput } from "../components/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import Icon from "./Icon";
@@ -134,7 +135,7 @@ function When({ title, count, at, setAt, busy, onCancel, onSave }) {
   return (
     <div className="switch" style={{ flexDirection: "column", alignItems: "stretch", width: "100%" }}>
       <b>{title}</b>
-      <div className="field"><label htmlFor="e-at">Day and time ({ZONE} time)</label><input id="e-at" type="datetime-local" className="a-input" min={forInput(Date.now())} value={at} onChange={(x) => setAt(x.target.value)} /></div>
+      <div className="field"><label htmlFor="e-at">Day and time ({ZONE} time)</label><DateTimeInput id="e-at" inputClass="a-input" selectClass="a-select" min={forInput(Date.now())} value={at} onChange={(v) => setAt(v)} /></div>
       <p className="sub" style={{ margin: 0, fontSize: 14 }}>{days > 1 ? `HQ sends ${DAILY} a day, so ${people(count)} takes ${days} days.` : `It goes to ${people(count)}, 20 first and the rest a few minutes later.`} This computer can be off.</p>
       <div className="row" style={{ gap: 10 }}><button type="button" className="a-btn a-btn-ghost" disabled={!!busy} onClick={onCancel}>Cancel</button><button type="button" className="a-btn a-btn-gold" disabled={!!busy} onClick={onSave}>{busy === "plan" ? "Saving…" : "Schedule it"}</button></div>
     </div>

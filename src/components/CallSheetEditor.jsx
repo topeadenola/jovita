@@ -7,7 +7,7 @@ import { first } from "../lib/format";
 import { callSheetPdf, crewLink, defaultsFrom, fdateLong, newRow, newSheet } from "../lib/callSheet";
 import { logoUrl } from "./StudioLogo";
 import Icon from "./Icon";
-import { CloseBtn, CopyBox, Modal, Toggle, useToast } from "./ui";
+import { CloseBtn, CopyBox, Modal, TimeInput, Toggle, useToast } from "./ui";
 
 export default function CallSheetEditor({ projectId, onClose }) {
   const { project, client, bookings = [], studio, update, updateStudio } = useData();
@@ -57,21 +57,22 @@ export default function CallSheetEditor({ projectId, onClose }) {
         <div className="form-grid">
           <div className="field" style={{ gridColumn: "1 / -1" }}><label htmlFor="cs-head">{tx("Heading")}</label><input id="cs-head" value={s.heading} onChange={(e) => set({ heading: e.target.value })} placeholder={tx("e.g. Akose & Family's Production")} /></div>
           <div className="field"><label htmlFor="cs-date">{tx("Date")}</label><input id="cs-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
-          <div className="field"><label htmlFor="cs-time">{tx("Call time")}</label><input id="cs-time" type="time" value={s.call_time} onChange={(e) => set({ call_time: e.target.value })} /></div>
+          <div className="field"><label htmlFor="cs-time">{tx("Call time")}</label><TimeInput id="cs-time" label={tx("Call time")} value={s.call_time} onChange={(v) => set({ call_time: v })} /></div>
           <div className="field"><label htmlFor="cs-contact">{tx("Studio contact")}</label><input id="cs-contact" type="tel" value={s.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="+234 …" /></div>
           <div className="field" style={{ gridColumn: "1 / -1" }}><label htmlFor="cs-loc">{tx("Location")}</label><input id="cs-loc" value={s.location} onChange={(e) => set({ location: e.target.value })} placeholder={tx("e.g. Zion Court, Ikate, Lekki")} /></div>
         </div>
 
         <fieldset className="cs-block">
           <legend className="h-m">{tx("Team")}</legend>
-          <p className="sub" style={{ fontSize: 13, margin: 0 }}>{tx("Leave a vendor's name empty and {name} can fill it in.", { name: first(c.name) })}</p>
+          <p className="sub" style={{ fontSize: 13, margin: 0 }}>{tx("Leave a vendor's name empty and {name} can fill it in. Give each person their own call time, or leave it empty to use the main call time.", { name: first(c.name) })}</p>
           <div className="cs-rows">
-            <div className="cs-row cs-head" aria-hidden="true"><span>{tx("Role")}</span><span>{tx("Name")}</span><span>{tx("Phone")}</span><span /></div>
+            <div className="cs-row cs-head" aria-hidden="true"><span>{tx("Role")}</span><span>{tx("Name")}</span><span>{tx("Phone")}</span><span>{tx("Call time")}</span><span /></div>
             {s.crew.map((r, i) => (
               <div className="cs-row" key={r.id}>
                 <input aria-label={tx("Role")} value={r.role} onChange={(e) => row("crew", r.id, { role: e.target.value })} placeholder={tx("e.g. Videographer")} />
                 <input aria-label={tx("Name")} value={r.name} onChange={(e) => row("crew", r.id, { name: e.target.value })} placeholder={r.locked ? "" : tx("Client can fill")} />
                 <input aria-label={tx("Phone")} type="tel" value={r.phone} onChange={(e) => row("crew", r.id, { phone: e.target.value })} />
+                <TimeInput label={tx("{role}: call time", { role: r.role || tx("Team") })} value={r.call_time || ""} onChange={(v) => row("crew", r.id, { call_time: v })} />
                 <span className="cs-tools">
                   <button type="button" className="icon-btn" aria-label={tx("Move up")} disabled={i === 0} onClick={() => move("crew", r.id, -1)}>↑</button>
                   {r.locked ? <span className="cs-lock" title={tx("Only you can change this row")}><Icon name="lock" /></span>
@@ -80,7 +81,7 @@ export default function CallSheetEditor({ projectId, onClose }) {
               </div>
             ))}
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => set({ crew: [...s.crew, newRow({ role: "", name: "", phone: "" })] })}><Icon name="plus" />{tx("Add a role")}</button>
+          <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => set({ crew: [...s.crew, newRow({ role: "", name: "", phone: "", call_time: "" })] })}><Icon name="plus" />{tx("Add a role")}</button>
         </fieldset>
 
         <fieldset className="cs-block">
@@ -88,7 +89,7 @@ export default function CallSheetEditor({ projectId, onClose }) {
           <div className="cs-rows">
             {s.schedule.map((r, i) => (
               <div className="cs-row cs-row-sched" key={r.id}>
-                <input aria-label={tx("Time")} type="time" value={r.time} onChange={(e) => row("schedule", r.id, { time: e.target.value })} />
+                <TimeInput label={tx("Time")} value={r.time} onChange={(v) => row("schedule", r.id, { time: v })} />
                 <input aria-label={tx("What happens")} value={r.label} onChange={(e) => row("schedule", r.id, { label: e.target.value })} placeholder={tx("e.g. Second look, family portraits")} />
                 <span className="cs-tools">
                   <button type="button" className="icon-btn" aria-label={tx("Move up")} disabled={i === 0} onClick={() => move("schedule", r.id, -1)}>↑</button>

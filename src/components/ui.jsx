@@ -123,3 +123,46 @@ export function MoneyInput({ value, onChange, className, ...rest }) {
   };
   return <input ref={ref} type="text" inputMode="decimal" autoComplete="off" className={className} value={shown} onChange={handle} {...rest} />;
 }
+
+// A time box that always shows 12-hour time with AM / PM (the browser's own time box follows the computer's clock,
+// which is often 24-hour). Hands back "HH:MM" in 24-hour form, or "" when empty, like <input type="time">.
+const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+export function TimeInput({ id, value, onChange, label, selectClass = "", step = 5, className = "" }) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(value || "");
+  const h24 = m ? +m[1] : null, min = m ? m[2] : "";
+  const h12 = h24 === null ? "" : String(h24 % 12 || 12);
+  const pm = h24 !== null && h24 >= 12;
+  const mins = []; for (let i = 0; i < 60; i += step) mins.push(String(i).padStart(2, "0"));
+  if (min && !mins.includes(min)) mins.push(min), mins.sort();
+  const out = (hh, mm, isPm) => {
+    if (hh === "") return onChange("");
+    const h = (+hh % 12) + (isPm ? 12 : 0);
+    onChange(`${String(h).padStart(2, "0")}:${mm || "00"}`);
+  };
+  // A new time guesses the half of the day: 7 to 11 is morning, the rest afternoon or evening
+  const guessPm = (hh) => (h24 === null ? !(+hh >= 7 && +hh <= 11) : pm);
+  return (
+    <span className={`time-in ${className}`} role="group" aria-label={label || tx("Time")}>
+      <select id={id} className={selectClass} aria-label={tx("Hour")} value={h12} onChange={(e) => out(e.target.value, min, guessPm(e.target.value))}>
+        <option value="">--</option>{HOURS.map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+      <span aria-hidden="true">:</span>
+      <select className={selectClass} aria-label={tx("Minutes")} value={min} disabled={h24 === null} onChange={(e) => out(h12, e.target.value, pm)}>
+        {h24 === null && <option value="">--</option>}{mins.map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+      <select className={selectClass} aria-label={tx("AM or PM")} value={h24 === null ? "" : pm ? "PM" : "AM"} disabled={h24 === null} onChange={(e) => out(h12, min, e.target.value === "PM")}>
+        {h24 === null && <option value="">--</option>}<option value="AM">AM</option><option value="PM">PM</option>
+      </select>
+    </span>
+  );
+}
+// Day plus a 12-hour time, handing back "YYYY-MM-DDTHH:MM" like <input type="datetime-local">
+export function DateTimeInput({ id, value, onChange, min, inputClass = "", selectClass = "" }) {
+  const [d, t] = String(value || "").split("T");
+  return (
+    <span className="time-in time-in-dt">
+      <input id={id} type="date" className={inputClass} value={d || ""} min={min ? String(min).slice(0, 10) : undefined} onChange={(e) => onChange(e.target.value ? `${e.target.value}T${(t || "10:00").slice(0, 5)}` : "")} />
+      <TimeInput value={(t || "").slice(0, 5)} selectClass={selectClass} onChange={(x) => onChange(`${d || new Date().toISOString().slice(0, 10)}T${x || "10:00"}`)} />
+    </span>
+  );
+}

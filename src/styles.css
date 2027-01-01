@@ -1633,8 +1633,8 @@ body{transition:background-color .2s}
 .cs-block{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-width:0}
 .cs-block legend{padding:0;margin-bottom:4px}
 .cs-rows{display:flex;flex-direction:column;gap:8px}
-.cs-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:center}
-.cs-row-sched{grid-template-columns:132px minmax(0,1fr) auto}
+.cs-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.cs-row-sched{grid-template-columns:auto minmax(0,1fr) auto}
 .cs-row.cs-head{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .cs-row input{min-width:0}
 .cs-tools{display:flex;gap:6px;align-items:center}
@@ -1664,8 +1664,9 @@ body{transition:background-color .2s}
   .cs-row>input:first-child{grid-column:1/-1}
   .cs-row .cs-tools{grid-column:1/-1;justify-content:flex-end}
   .cs-row.cs-head{display:none}
-  .cs-row-sched{grid-template-columns:110px 1fr}
+  .cs-row-sched{grid-template-columns:auto 1fr}
   .cs-row-sched>input:first-child{grid-column:auto}
+  .cs-row:not(.cs-row-sched)>.time-in{grid-column:1/-1}
   .cs-team li{grid-template-columns:1fr}
   .cs-inputs{grid-template-columns:1fr}
 }
@@ -1778,3 +1779,10 @@ body{transition:background-color .2s}
 .pcf-code{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
 .pcf-code .field{flex:1;min-width:180px;margin:0}
 .pcf-code .err{flex-basis:100%;color:var(--danger)}
+/* 12-hour time box: hour : minutes AM/PM */
+.time-in{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.time-in select{min-width:0;width:auto;padding-left:8px;padding-right:22px}
+.time-in>span[aria-hidden]{color:var(--muted)}
+.time-in-dt{display:flex;flex-wrap:wrap;gap:8px}
+.time-in-dt>input{flex:1 1 160px}
+.cs-call{font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0}
