@@ -51,7 +51,7 @@ export const yearlyPrice = (monthly) => { const v = Number(monthly) * 12 * (100 
 
 export async function waitForPlan(key, tries = 8) {
   for (let i = 0; i < tries; i++) {
-    const { data } = await supabase.rpc("my_plan").catch(() => ({}));
+    const { data } = await supabase.rpc("my_plan").then((r) => r, () => ({}));
     if (data?.plan === key) return data;
     await new Promise((r) => setTimeout(r, 2500));
   }
@@ -61,7 +61,7 @@ export async function waitForPlan(key, tries = 8) {
 // After paying, the webhook switches the plan on within a few seconds; check a few times
 export async function waitForPaidPlan(tries = 8) {
   for (let i = 0; i < tries; i++) {
-    const { data } = await supabase.rpc("my_plan").catch(() => ({}));
+    const { data } = await supabase.rpc("my_plan").then((r) => r, () => ({}));
     if (data?.plan && data.plan !== "free" && data.status !== "trialing") return data;
     await new Promise((r) => setTimeout(r, 2500));
   }

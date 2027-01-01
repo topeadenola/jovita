@@ -1536,6 +1536,7 @@ body{transition:background-color .2s}
 .ge-retry span{flex:1;min-width:160px;font-weight:600}
 
 /* Watermarks on client galleries */
+.cg img,.cg video,.cg .gp-cover,.cg .gp-img{-webkit-touch-callout:none;-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
 .wm-on{position:relative;display:block;-webkit-touch-callout:none;user-select:none}
 .wm-on img{-webkit-user-drag:none;user-select:none}
 .wm-on::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:var(--wm-img);background-position:var(--wm-pos);background-size:var(--wm-size);background-repeat:var(--wm-rep);opacity:var(--wm-op)}

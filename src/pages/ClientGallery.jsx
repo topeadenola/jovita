@@ -98,7 +98,7 @@ export default function ClientGallery({ token: given }) {
   useEffect(() => { loadFeedback(); }, [loadFeedback]);
   const loadShare = useCallback(async () => {
     if (!g || !vid || g.share) return;
-    const { data } = await supabase.rpc("gallery_share_info", { p_token: token, p_password: pass || null, p_viewer: vid }).catch(() => ({}));
+    const { data } = await supabase.rpc("gallery_share_info", { p_token: token, p_password: pass || null, p_viewer: vid }).then((r) => r, () => ({}));
     setShareInfo(data || null);
   }, [g, token, pass, vid]);
   useEffect(() => { loadShare(); }, [loadShare]);
@@ -324,8 +324,14 @@ export default function ClientGallery({ token: given }) {
 
   const dl = dl0;
   const cur = photos[open];
+  // No right-click or press-and-hold "Save image", and no dragging photos out: saving goes through the Download button, when it's on.
+  // Typing boxes keep their menu, so people can still paste.
+  const guard = {
+    onContextMenu: (e) => { if (!e.target.closest?.("input, textarea")) e.preventDefault(); },
+    onDragStart: (e) => e.preventDefault(),
+  };
   return (
-    <div className="cg">
+    <div className="cg" {...guard}>
       <header className="cg-bar">
         <StudioLogo studio={g.studio} className="studio-mark" /><b>{g.studio?.name}</b>
         <span className="spacer" />
